@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import InvoiceDataTable from '@/components/InvoiceDataTable';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function AdvisorReportsPage() {
   const { dealerId, dealerName } = useDealer();
@@ -60,28 +61,34 @@ export default function AdvisorReportsPage() {
   const miscCols = data?.miscSales?.cols || [];
   const miscRows = data?.miscSales?.rows || [];
 
-  // CSV Export utility
-  const handleExportCSV = (tableTitle: string, cols: any[], rows: any[], totals?: string[]) => {
-    const csvRows: string[][] = [[tableTitle.toUpperCase()]];
-    csvRows.push(cols.map((c) => c.label.replace(/<[^>]*>/g, ' ')));
+  // Universal Export utility
+  const handleExport = (type: 'csv' | 'xls', tableTitle: string, cols: any[], rows: any[], totals?: string[]) => {
+    const headers = cols.map((c) => String(c.label || '').replace(/<[^>]*>/g, ' ').trim());
+    const exportRows: (string | number)[][] = [];
 
     rows.forEach((r: any) => {
-      csvRows.push(r.c.map((cell: any) => (cell?.f !== undefined ? cell.f : cell?.v ?? '')));
+      exportRows.push(r.c.map((cell: any) => (cell?.f !== undefined ? cell.f : cell?.v ?? '')));
     });
 
     if (totals && totals.length > 0) {
-      csvRows.push(totals);
+      exportRows.push(totals);
     }
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + csvRows.map((e) => e.map((val) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `${tableTitle.replace(/\s+/g, '_')}_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `${tableTitle.replace(/\s+/g, '_')}_Oct_2026`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, exportRows);
+    } else {
+      downloadXLS(filename, headers, exportRows, tableTitle.replace(/_/g, ' '));
+    }
     setExportOpen(false);
+  };
+
+  const handleExportSimple = (type: 'csv' | 'xls', filename: string, headers: string[], rows: (string | number)[][]) => {
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, filename.replace(/_/g, ' '));
+    }
   };
 
   return (
@@ -172,9 +179,33 @@ export default function AdvisorReportsPage() {
           {/* TAB 1: Daily Gross Tracker */}
           {activeTab === 'Daily Gross Tracker' && (
             <div>
-              <h4 style={{ fontSize: '15px', fontWeight: 700, color: '#1a365d', marginBottom: '14px' }}>
-                Total Gross Profit
-              </h4>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                <h4 style={{ fontSize: '15px', fontWeight: 700, color: '#1a365d', margin: 0 }}>
+                  Total Gross Profit
+                </h4>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual', 'Act v Mth Target'];
+                      const rows = dailyRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual, r.actVsMthTarget]);
+                      handleExportSimple('csv', 'Daily_Gross_Tracker_Oct_2026', headers, rows);
+                    }}
+                  >
+                    📥 Download CSV
+                  </button>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual', 'Act v Mth Target'];
+                      const rows = dailyRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual, r.actVsMthTarget]);
+                      handleExportSimple('xls', 'Daily_Gross_Tracker_Oct_2026', headers, rows);
+                    }}
+                  >
+                    📊 Download XLS
+                  </button>
+                </div>
+              </div>
 
               {/* Two Column Layout: Left (Tables) & Right (Graph) */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', alignItems: 'start' }}>
@@ -435,9 +466,33 @@ export default function AdvisorReportsPage() {
           {/* TAB 2: Daily Labour Tracker */}
           {activeTab === 'Daily Labour Tracker' && (
             <div>
-              <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#1a365d', marginBottom: '16px' }}>
-                Total Labour Gross Profit
-              </h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#1a365d', margin: 0 }}>
+                  Total Labour Gross Profit
+                </h2>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual'];
+                      const rows = dailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
+                      handleExportSimple('csv', 'Daily_Labour_Tracker_Oct_2026', headers, rows);
+                    }}
+                  >
+                    📥 Download CSV
+                  </button>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual'];
+                      const rows = dailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
+                      handleExportSimple('xls', 'Daily_Labour_Tracker_Oct_2026', headers, rows);
+                    }}
+                  >
+                    📊 Download XLS
+                  </button>
+                </div>
+              </div>
 
               {/* KPI Summary Grid */}
               <div
@@ -603,18 +658,30 @@ export default function AdvisorReportsPage() {
                     Download Table | ▾
                   </button>
                   {exportOpen && (
-                    <div style={{ position: 'absolute', right: 0, top: '34px', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', zIndex: 50, minWidth: '150px' }}>
+                    <div style={{ position: 'absolute', right: 0, top: '34px', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', zIndex: 50, minWidth: '170px' }}>
                       <button
                         style={{ display: 'block', width: '100%', padding: '8px 12px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px' }}
-                        onClick={() => handleExportCSV('Dept_Sales_Perf_Category', deptCatCols, deptCatRows)}
+                        onClick={() => handleExport('csv', 'Dept_Sales_Perf_Category', deptCatCols, deptCatRows)}
                       >
                         📥 Export Category CSV
                       </button>
                       <button
                         style={{ display: 'block', width: '100%', padding: '8px 12px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', borderTop: '1px solid #edf2f7' }}
-                        onClick={() => handleExportCSV('Dept_Sales_Perf_Type', deptTypeCols, deptTypeRows)}
+                        onClick={() => handleExport('xls', 'Dept_Sales_Perf_Category', deptCatCols, deptCatRows)}
+                      >
+                        📊 Export Category XLS
+                      </button>
+                      <button
+                        style={{ display: 'block', width: '100%', padding: '8px 12px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', borderTop: '1px solid #edf2f7' }}
+                        onClick={() => handleExport('csv', 'Dept_Sales_Perf_Type', deptTypeCols, deptTypeRows)}
                       >
                         📥 Export Type CSV
+                      </button>
+                      <button
+                        style={{ display: 'block', width: '100%', padding: '8px 12px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', fontSize: '12px', borderTop: '1px solid #edf2f7' }}
+                        onClick={() => handleExport('xls', 'Dept_Sales_Perf_Type', deptTypeCols, deptTypeRows)}
+                      >
+                        📊 Export Type XLS
                       </button>
                     </div>
                   )}
@@ -775,13 +842,24 @@ export default function AdvisorReportsPage() {
                   <button
                     className="btn-secondary"
                     onClick={() => {
-                      if (advSubTab === 'overview') handleExportCSV('Adv_Sales_Perf_Overview', adv1Cols, adv1Rows);
-                      if (advSubTab === 'dtl_a') handleExportCSV('Adv_Sales_Perf_Labour', adv2Cols, adv2Rows);
-                      if (advSubTab === 'dtl_b') handleExportCSV('Adv_Sales_Perf_Parts', adv3Cols, adv3Rows);
-                      if (advSubTab === 'csi') handleExportCSV('Adv_Sales_Perf_CSI', adv4Cols, adv4Rows);
+                      if (advSubTab === 'overview') handleExport('csv', 'Adv_Sales_Perf_Overview', adv1Cols, adv1Rows);
+                      if (advSubTab === 'dtl_a') handleExport('csv', 'Adv_Sales_Perf_Labour', adv2Cols, adv2Rows);
+                      if (advSubTab === 'dtl_b') handleExport('csv', 'Adv_Sales_Perf_Parts', adv3Cols, adv3Rows);
+                      if (advSubTab === 'csi') handleExport('csv', 'Adv_Sales_Perf_CSI', adv4Cols, adv4Rows);
                     }}
                   >
                     📥 Download CSV
+                  </button>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      if (advSubTab === 'overview') handleExport('xls', 'Adv_Sales_Perf_Overview', adv1Cols, adv1Rows);
+                      if (advSubTab === 'dtl_a') handleExport('xls', 'Adv_Sales_Perf_Labour', adv2Cols, adv2Rows);
+                      if (advSubTab === 'dtl_b') handleExport('xls', 'Adv_Sales_Perf_Parts', adv3Cols, adv3Rows);
+                      if (advSubTab === 'csi') handleExport('xls', 'Adv_Sales_Perf_CSI', adv4Cols, adv4Rows);
+                    }}
+                  >
+                    📊 Download XLS
                   </button>
                 </div>
               </div>
@@ -1142,8 +1220,11 @@ export default function AdvisorReportsPage() {
                     onChange={(e) => setSearchTerm(e.target.value)}
                     style={{ padding: '4px 10px', fontSize: '12px' }}
                   />
-                  <button className="btn-secondary" onClick={() => handleExportCSV('On_Time_Performance', onTimeCols, onTimeRows)}>
+                  <button className="btn-secondary" onClick={() => handleExport('csv', 'On_Time_Performance', onTimeCols, onTimeRows)}>
                     📥 Download CSV
+                  </button>
+                  <button className="btn-secondary" onClick={() => handleExport('xls', 'On_Time_Performance', onTimeCols, onTimeRows)}>
+                    📊 Download XLS
                   </button>
                 </div>
               </div>
@@ -1228,8 +1309,11 @@ export default function AdvisorReportsPage() {
                     onChange={(e) => setSearchTerm(e.target.value)}
                     style={{ padding: '4px 10px', fontSize: '12px' }}
                   />
-                  <button className="btn-secondary" onClick={() => handleExportCSV('Misc_Sales_Analysis', miscCols, miscRows)}>
+                  <button className="btn-secondary" onClick={() => handleExport('csv', 'Misc_Sales_Analysis', miscCols, miscRows)}>
                     📥 Download CSV
+                  </button>
+                  <button className="btn-secondary" onClick={() => handleExport('xls', 'Misc_Sales_Analysis', miscCols, miscRows)}>
+                    📊 Download XLS
                   </button>
                 </div>
               </div>

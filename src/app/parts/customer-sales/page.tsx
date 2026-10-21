@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function PartsCustomerSalesPage() {
   const { dealerId, dealerName } = useDealer();
@@ -55,31 +56,30 @@ export default function PartsCustomerSalesPage() {
     return filteredCustomers.slice(start, start + pageSize);
   }, [filteredCustomers, page, pageSize]);
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!filteredCustomers.length) return;
-    const headers = ['Cust No', 'Customer Name', 'Sale Type', 'Region', 'Last Act Date', 'FYTD Sales', 'Prior FY Sales', 'Total Sales', 'CY', 'HY', 'NG', 'TY'];
+    const headers = ['Cust No', 'Customer Name', 'Sale Type', 'Region', 'Last Act Date', 'FYTD Sales ($)', 'Prior FY Sales ($)', 'Total Sales ($)', 'CY ($)', 'HY ($)', 'NG ($)', 'TY ($)'];
     const rows = filteredCustomers.map((c: any) => [
       c.custNo,
       c.customerName,
       c.saleType,
       c.region,
       c.lastActDate,
-      `$${c.fytdSales?.toFixed(2)}`,
-      `$${c.priorFySales?.toFixed(2)}`,
-      `$${c.totalSales?.toFixed(2)}`,
-      `$${c.cy?.toFixed(2)}`,
-      `$${c.hy?.toFixed(2)}`,
-      `$${c.ng?.toFixed(2)}`,
-      `$${c.ty?.toFixed(2)}`,
+      c.fytdSales != null ? c.fytdSales.toFixed(2) : '0.00',
+      c.priorFySales != null ? c.priorFySales.toFixed(2) : '0.00',
+      c.totalSales != null ? c.totalSales.toFixed(2) : '0.00',
+      c.cy != null ? c.cy.toFixed(2) : '0.00',
+      c.hy != null ? c.hy.toFixed(2) : '0.00',
+      c.ng != null ? c.ng.toFixed(2) : '0.00',
+      c.ty != null ? c.ty.toFixed(2) : '0.00',
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].map((e: any) => e.map((val: any) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Parts_Customer_Sales_${selectedMonth}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
+    const filename = `Parts_Customer_Sales_${selectedMonth}`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Customer Sales');
+    }
   };
 
   return (
@@ -159,10 +159,17 @@ export default function PartsCustomerSalesPage() {
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
-              onClick={handleExportCSV}
-              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+              onClick={() => handleExport('csv')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
             >
               📥 Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('xls')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+            >
+              📊 Export XLS
             </button>
             <button
               type="button"

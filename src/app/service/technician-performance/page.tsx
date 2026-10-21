@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 interface TechRow {
   c: Array<{ v?: any; f?: string; p?: any }>;
@@ -92,8 +93,8 @@ export default function TechnicianPerformancePage() {
       .filter((i) => i !== -1);
   }, [chartTable1, searchTerm]);
 
-  // Export to CSV
-  const handleExportCSV = () => {
+  // Universal Export to CSV or XLS
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!data) return;
     const headers = [
       'Location / Technician',
@@ -115,7 +116,7 @@ export default function TechnicianPerformancePage() {
       'Charge Eff %',
     ];
 
-    const rows: string[][] = [headers];
+    const rows: (string | number)[][] = [];
 
     summaries.forEach((s: any) => {
       rows.push([
@@ -165,14 +166,12 @@ export default function TechnicianPerformancePage() {
       });
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.map((val) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Technician_Performance_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = 'Technician_Performance_Oct_2026';
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Tech Performance');
+    }
     setExportOpen(false);
   };
 
@@ -984,7 +983,7 @@ export default function TechnicianPerformancePage() {
                 overflow: 'hidden',
               }}>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('csv')}
                   style={{
                     width: '100%',
                     textAlign: 'left',
@@ -1004,7 +1003,7 @@ export default function TechnicianPerformancePage() {
                   <span>📥</span> Export to CSV
                 </button>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('xls')}
                   style={{
                     width: '100%',
                     textAlign: 'left',

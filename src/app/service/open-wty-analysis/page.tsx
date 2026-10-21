@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import PieChart3D, { PieSliceData } from '@/components/PieChart3D';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function OpenWtyPage() {
   const { dealerId, dealerName } = useDealer();
@@ -62,33 +63,21 @@ export default function OpenWtyPage() {
     }));
   }, [wtyCosts]);
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!data) return;
-    const rows: string[][] = [
-      ['OPEN WARRANTY ANALYSIS - RO TOTALS BY CLAIM STATUS AND AGEING'],
-      ['Status', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total'],
-    ];
+    const headers = ['Status', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total'];
+    const rows: (string | number)[][] = [];
 
     roTotals.rows.forEach((r: any) => {
       rows.push([r.status, r.current.toString(), r.age31_60.toString(), r.age61_90.toString(), r.age91_120.toString(), r.over120.toString(), r.total.toString()]);
     });
 
-    rows.push([]);
-    rows.push(['OPEN WARRANTY ANALYSIS - WTY COST BY CLAIM STATUS AND AGEING'],
-      ['Status', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total']);
-
-    wtyCosts.rows.forEach((r: any) => {
-      rows.push([r.status, `$${r.current.toFixed(2)}`, `$${r.age31_60.toFixed(2)}`, `$${r.age61_90.toFixed(2)}`, `$${r.age91_120.toFixed(2)}`, `$${r.over120.toFixed(2)}`, `$${r.total.toFixed(2)}`]);
-    });
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.map((val) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Open_Warranty_Analysis_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = 'Open_Warranty_Analysis_Oct_2026';
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Warranty Analysis');
+    }
     setExportOpen(false);
   };
 
@@ -329,7 +318,7 @@ export default function OpenWtyPage() {
                 overflow: 'hidden',
               }}>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('csv')}
                   style={{
                     width: '100%',
                     textAlign: 'left',
@@ -349,7 +338,7 @@ export default function OpenWtyPage() {
                   <span>📥</span> Export to CSV
                 </button>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('xls')}
                   style={{
                     width: '100%',
                     textAlign: 'left',

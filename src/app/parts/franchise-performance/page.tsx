@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function PartsFranchisePerformancePage() {
   const { dealerId, dealerName } = useDealer();
@@ -52,9 +53,9 @@ export default function PartsFranchisePerformancePage() {
     return filteredSales.slice(start, start + pageSize);
   }, [filteredSales, page, pageSize]);
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!filteredSales.length) return;
-    const headers = ['Make', 'Source', 'Invoice#', 'Inv Date', 'Counterman', 'Sale Type', 'Sale Category', 'Sales', 'Cost', 'Tot GP', 'Tot GP%'];
+    const headers = ['Make', 'Source', 'Invoice#', 'Inv Date', 'Counterman', 'Sale Type', 'Sale Category', 'Sales ($)', 'Cost ($)', 'Tot GP ($)', 'Tot GP%'];
     const rows = filteredSales.map((s: any) => [
       s.make,
       s.source,
@@ -63,19 +64,18 @@ export default function PartsFranchisePerformancePage() {
       s.counterman,
       s.saleType,
       s.saleCategory,
-      `$${s.sales?.toFixed(2)}`,
-      `$${s.cost?.toFixed(2)}`,
-      `$${s.totGp?.toFixed(2)}`,
-      `${s.totGpPercent?.toFixed(2)}%`,
+      s.sales != null ? s.sales.toFixed(2) : '0.00',
+      s.cost != null ? s.cost.toFixed(2) : '0.00',
+      s.totGp != null ? s.totGp.toFixed(2) : '0.00',
+      s.totGpPercent != null ? `${s.totGpPercent.toFixed(2)}%` : '0.00%',
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].map((e: any) => e.map((val: any) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Franchise_Sales_${dateRange.replace(/\s+/g, '_')}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
+    const filename = `Franchise_Sales_${dateRange.replace(/\s+/g, '_')}`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Franchise Sales');
+    }
   };
 
   return (
@@ -302,10 +302,17 @@ export default function PartsFranchisePerformancePage() {
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
-              onClick={handleExportCSV}
-              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+              onClick={() => handleExport('csv')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
             >
               📥 Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('xls')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+            >
+              📊 Export XLS
             </button>
             <button
               type="button"

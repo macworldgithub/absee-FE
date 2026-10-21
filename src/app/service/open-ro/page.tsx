@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import OpenRoDataTable from '@/components/OpenRoDataTable';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function OpenRoPage() {
   const { dealerId, dealerName } = useDealer();
@@ -34,32 +35,21 @@ export default function OpenRoPage() {
   const roWipHours = data?.roWipHoursByAge || { rows: [], totals: {} };
   const roCosts = data?.roCostsByAgeAndSalesCategory || { rows: [], totals: {}, grandTotals: {} };
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!data) return;
-    const rows: string[][] = [
-      ['OPEN RO REPORT - RO COUNT BY AGE'],
-      ['Location / Advisor', 'Throughput Days', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total'],
-    ];
+    const headers = ['Location / Advisor', 'Throughput Days', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total'];
+    const rows: (string | number)[][] = [];
 
     roCount.rows.forEach((r: any) => {
       rows.push([r.location, r.throughputDays.toString(), r.current.toString(), r.age31_60.toString(), r.age61_90.toString(), r.age91_120.toString(), r.over120.toString(), r.total.toString()]);
     });
 
-    rows.push([]);
-    rows.push(['OPEN RO REPORT - RO REVENUE BY AGE']);
-    rows.push(['Location', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total']);
-    roRevenue.rows.forEach((r: any) => {
-      rows.push([r.location, `$${r.current.toFixed(2)}`, `$${r.age31_60.toFixed(2)}`, `$${r.age61_90.toFixed(2)}`, `$${r.age91_120.toFixed(2)}`, `$${r.over120.toFixed(2)}`, `$${r.total.toFixed(2)}`]);
-    });
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.map((val) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Open_RO_Report_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = 'Open_RO_Report_Oct_2026';
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Open RO Report');
+    }
     setExportOpen(false);
   };
 
@@ -562,7 +552,7 @@ export default function OpenRoPage() {
                 overflow: 'hidden',
               }}>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('csv')}
                   style={{
                     width: '100%',
                     textAlign: 'left',
@@ -582,7 +572,7 @@ export default function OpenRoPage() {
                   <span>📥</span> Export to CSV
                 </button>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('xls')}
                   style={{
                     width: '100%',
                     textAlign: 'left',

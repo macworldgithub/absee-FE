@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useDealer } from '@/context/DealerContext';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function PartsDeptPerformancePage() {
   const { dealerId, dealerName } = useDealer();
@@ -60,9 +61,9 @@ export default function PartsDeptPerformancePage() {
     return filteredInvoices.slice(start, start + pageSize);
   }, [filteredInvoices, page, pageSize]);
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!filteredInvoices.length) return;
-    const headers = ['Invoice#', 'Inv Date', 'Posted', 'Counterman', 'Sale Type', 'Sale Category', 'Inv Sales', 'Inv Cost', 'Inv GP', 'Make', 'Customer Name'];
+    const headers = ['Invoice#', 'Inv Date', 'Posted', 'Counterman', 'Sale Type', 'Sale Category', 'Inv Sales ($)', 'Inv Cost ($)', 'Inv GP ($)', 'Make', 'Customer Name'];
     const rows = filteredInvoices.map((inv: any) => [
       inv.invoiceNo,
       inv.invDate,
@@ -70,20 +71,19 @@ export default function PartsDeptPerformancePage() {
       inv.counterman,
       inv.saleType,
       inv.saleCategory,
-      `$${inv.invSales?.toFixed(2)}`,
-      `$${inv.invCost?.toFixed(2)}`,
-      `$${inv.invGp?.toFixed(2)}`,
+      inv.invSales != null ? inv.invSales.toFixed(2) : '0.00',
+      inv.invCost != null ? inv.invCost.toFixed(2) : '0.00',
+      inv.invGp != null ? inv.invGp.toFixed(2) : '0.00',
       inv.acctgMake,
       inv.customerName,
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].map((e: any) => e.map((val: any) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Parts_Invoices_${dateRange.replace(/\s+/g, '_')}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
+    const filename = `Parts_Invoices_${dateRange.replace(/\s+/g, '_')}`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Parts Invoices');
+    }
   };
 
   // SVG Line Chart calculations for Daily GP Tracker
@@ -688,10 +688,17 @@ export default function PartsDeptPerformancePage() {
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={handleExportCSV}
-              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+              onClick={() => handleExport('csv')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
             >
               📥 Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('xls')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+            >
+              📊 Export XLS
             </button>
             <button
               type="button"

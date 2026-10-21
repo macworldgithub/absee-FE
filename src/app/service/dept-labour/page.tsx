@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import PieChart3D, { PieSliceData } from '@/components/PieChart3D';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function DeptLabourPage() {
   const { dealerId, dealerName } = useDealer();
@@ -90,62 +91,48 @@ export default function DeptLabourPage() {
     searchTerm ? row.saleType.toLowerCase().includes(searchTerm.toLowerCase()) || row.category.toLowerCase().includes(searchTerm.toLowerCase()) : true
   );
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!data) return;
-    const rows: string[][] = [
-      ['DEPT LABOUR PERFORMANCE - CATEGORY SUMMARY'],
-      ['Category', 'No Inv', 'Sales Mix', 'Inv Cost Hours', 'Inv Sold Hours', 'Inv Sold Amt $', 'Hrs Sold Per Inv', 'Lab $ Per Inv', 'Eff Lab Rate $', 'Std Lab Rate $', 'Lab Rcvy Rate $', 'Efficiency %', 'Lost Lab Gross'],
+    const headers = [
+      'Category',
+      'Sale Type',
+      'No Inv',
+      'Sales Mix',
+      'RO Cost Hours',
+      'RO Sold Hours',
+      'RO Sold Amt ($)',
+      'Hrs Per Inv',
+      'Lab $ Per Inv',
+      'Eff Lab Rate ($)',
+      'Std Rate ($)',
+      'Rcvy Rate ($)',
+      'Efficiency %',
+      'Lost Gross ($)'
     ];
 
-    catTable.forEach((r: any) => {
-      rows.push([
-        r.category,
-        r.noInv.toString(),
-        r.salesMix,
-        r.invCostHours.toFixed(2),
-        r.invSoldHours.toFixed(2),
-        `$${r.invSoldAmt.toFixed(2)}`,
-        r.hrsSoldPerInv.toFixed(2),
-        `$${r.labPerInv.toFixed(2)}`,
-        `$${r.effLabRate.toFixed(2)}`,
-        `$${r.stdLabRate.toFixed(2)}`,
-        `$${r.labRcvyRate.toFixed(2)}`,
-        r.efficiency,
-        `$${r.lostLabGross.toFixed(2)}`,
-      ]);
-    });
+    const rows = detailedTypes.map((r: any) => [
+      r.category,
+      r.saleType,
+      r.noInv,
+      r.salesMix,
+      r.roCost.toFixed(2),
+      r.roSold.toFixed(2),
+      r.roSoldAmt.toFixed(2),
+      r.hrsPerInv.toFixed(2),
+      r.labPerInv.toFixed(2),
+      r.effRate.toFixed(2),
+      r.stdRate.toFixed(2),
+      r.rcvyRate.toFixed(2),
+      r.effPct,
+      r.lostGross.toFixed(2),
+    ]);
 
-    rows.push([]);
-    rows.push(['DEPT LABOUR PERFORMANCE - DETAILED SALE TYPES']);
-    rows.push(['Category', 'Sale Type', 'No Inv', 'Sales Mix', 'RO Cost Hours', 'RO Sold Hours', 'RO Sold Amt $', 'Hrs Per Inv', 'Lab $ Per Inv', 'Eff Lab Rate $', 'Std Rate $', 'Rcvy Rate $', 'Efficiency %', 'Lost Gross']);
-
-    detailedTypes.forEach((r: any) => {
-      rows.push([
-        r.category,
-        r.saleType,
-        r.noInv.toString(),
-        r.salesMix,
-        r.roCost.toFixed(2),
-        r.roSold.toFixed(2),
-        `$${r.roSoldAmt.toFixed(2)}`,
-        r.hrsPerInv.toFixed(2),
-        `$${r.labPerInv.toFixed(2)}`,
-        `$${r.effRate.toFixed(2)}`,
-        `$${r.stdRate.toFixed(2)}`,
-        `$${r.rcvyRate.toFixed(2)}`,
-        r.effPct,
-        `$${r.lostGross.toFixed(2)}`,
-      ]);
-    });
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.map((val) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Dept_Labour_Performance_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `Dept_Labour_Performance_${selectedPeriod.replace(/\s+/g, '_')}`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Dept Labour Performance');
+    }
     setExportOpen(false);
   };
 
@@ -506,7 +493,7 @@ export default function DeptLabourPage() {
                 overflow: 'hidden',
               }}>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('csv')}
                   style={{
                     width: '100%',
                     textAlign: 'left',
@@ -526,7 +513,7 @@ export default function DeptLabourPage() {
                   <span>📥</span> Export to CSV
                 </button>
                 <button
-                  onClick={handleExportCSV}
+                  onClick={() => handleExport('xls')}
                   style={{
                     width: '100%',
                     textAlign: 'left',

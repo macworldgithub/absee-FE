@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from 'react';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export interface ColumnDef {
   title: string;
@@ -155,27 +156,20 @@ export default function InvoiceDataTable({ columns, rows }: InvoiceDataTableProp
     }
   };
 
-  // CSV Export
-  const handleExportCSV = () => {
+  // Universal Export utility
+  const handleExport = (type: 'csv' | 'xls') => {
     const visibleIndices = columns.map((_, i) => i).filter((i) => visibleCols[i]);
-    const headerRow = visibleIndices.map((i) => `"${columns[i].title.replace(/"/g, '""')}"`).join(',');
-    const dataLines = filteredRows.map((r) =>
-      visibleIndices
-        .map((i) => {
-          const val = r[i] === null || r[i] === undefined ? '' : String(r[i]);
-          return `"${val.replace(/"/g, '""')}"`;
-        })
-        .join(',')
+    const headers = visibleIndices.map((i) => columns[i].title);
+    const exportRows = filteredRows.map((r) =>
+      visibleIndices.map((i) => (r[i] === null || r[i] === undefined ? '' : r[i]))
     );
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headerRow, ...dataLines].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Invoice_Data_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `Invoice_Data_Oct_2026`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, exportRows);
+    } else {
+      downloadXLS(filename, headers, exportRows, 'Invoice Data');
+    }
   };
 
   return (
@@ -218,7 +212,7 @@ export default function InvoiceDataTable({ columns, rows }: InvoiceDataTableProp
             {isOpen ? 'Close Data' : 'Open Data'}
           </button>
           <button
-            onClick={handleExportCSV}
+            onClick={() => handleExport('csv')}
             style={{
               padding: '6px 12px',
               fontSize: '12px',
@@ -233,7 +227,7 @@ export default function InvoiceDataTable({ columns, rows }: InvoiceDataTableProp
             Export CSV
           </button>
           <button
-            onClick={handleExportCSV}
+            onClick={() => handleExport('xls')}
             style={{
               padding: '6px 12px',
               fontSize: '12px',

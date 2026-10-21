@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from 'react';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export interface OpenRoItem {
   dealer: string;
@@ -181,8 +182,8 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
     return filteredData.slice(start, start + pageSize);
   }, [filteredData, currentPage, pageSize]);
 
-  // Export to CSV
-  const exportCsv = () => {
+  // Universal Export utility
+  const handleExport = (type: 'csv' | 'xls') => {
     const headers = [
       'Location', 'RO Number', 'Dept', 'Category', 'Age', 'Age Cat', 'Advisor',
       'Sales Amount', 'RO Date', 'Prom Date', 'Last Clock Date', 'Last C/O Date',
@@ -192,23 +193,21 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
       'Cus Cost', 'Wty Cost', 'Int Cost', 'Open C Hrs', 'Open W Hrs', 'Open I Hrs'
     ];
     const rows = filteredData.map((r) => [
-      `"${r.dealer}"`, r.ro_no, `"${r.department}"`, `"${r.category}"`, r.age, r.age_cat,
-      `"${r.advisor}"`, `"${r.open_ro_amt}"`, r.ro_date, r.promised_date, r.last_clock_date,
+      r.dealer, r.ro_no, r.department, r.category, r.age, r.age_cat,
+      r.advisor, r.open_ro_amt, r.ro_date, r.promised_date, r.last_clock_date,
       r.co_date, r.delivery_date, r.part_bo, r.last_update, r.expected_close_date,
       r.c_inv_status, r.i_inv_status, r.w_inv_status, r.wty_dept,
-      `"${r.customer_name}"`, r.make, `"${r.carline}"`, r.rego, r.stock_no,
-      `"${r.open_c_cost}"`, `"${r.open_w_cost}"`, `"${r.open_i_cost}"`,
+      r.customer_name, r.make, r.carline, r.rego, r.stock_no,
+      r.open_c_cost, r.open_w_cost, r.open_i_cost,
       r.open_c_hrs, r.open_w_hrs, r.open_i_hrs
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Open_RO_Data_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `Open_RO_Data_${new Date().toISOString().split('T')[0]}`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Open RO Data');
+    }
   };
 
   // Determine row status style
@@ -273,8 +272,8 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
             {showExtendedCols ? 'Reset Cols' : 'Show all'}
           </button>
           <button className="btn-secondary" onClick={removeFilters}>Remove Filters</button>
-          <button className="btn-secondary" onClick={exportCsv}>Export CSV</button>
-          <button className="btn-secondary" onClick={exportCsv}>Export Excel</button>
+          <button className="btn-secondary" onClick={() => handleExport('csv')}>Export CSV</button>
+          <button className="btn-secondary" onClick={() => handleExport('xls')}>Export Excel</button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>

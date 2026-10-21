@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function PartsInventoryAnalysisPage() {
   const { dealerId } = useDealer();
@@ -301,66 +302,93 @@ export default function PartsInventoryAnalysisPage() {
     return filteredParts.slice(start, start + pageSize);
   }, [filteredParts, page, pageSize]);
 
-  // Export CSV for active tab table
-  const handleExportTableCSV = () => {
-    let rowsData: string[][] = [];
+  // Export CSV or XLS for active tab table
+  const handleExportTable = (type: 'csv' | 'xls') => {
+    let headers: string[] = [];
+    let rowsData: (string | number)[][] = [];
     let title = 'Summary_by_Make';
 
     if (activeTab === 'make') {
       title = 'Summary_by_Make';
-      rowsData.push(['Period', 'Make', 'Lines', 'QOH', 'QOH Value', 'QAVL', 'QAVL Value', 'QPR', 'QPR Value', 'QPS', 'QPS Value', 'QROBO', 'QROBO Value', 'Open RO Qty', 'Open RO Value']);
+      headers = ['Period', 'Make', 'Lines', 'QOH', 'QOH Value ($)', 'QAVL', 'QAVL Value ($)', 'QPR', 'QPR Value ($)', 'QPS', 'QPS Value ($)', 'QROBO', 'QROBO Value ($)', 'Open RO Qty', 'Open RO Value ($)'];
       filteredSummaryByMake.forEach((grp: any) => {
         grp.periods.forEach((r: any) => {
-          rowsData.push([r.period, grp.make, String(r.lines), String(r.qoh), r.qohValue.toFixed(2), String(r.qavl), r.qavlValue.toFixed(2), String(r.qpr), r.qprValue.toFixed(2), String(r.qps), r.qpsValue.toFixed(2), String(r.qrobo), r.qroboValue.toFixed(2), String(r.openRoQty), r.openRoValue.toFixed(2)]);
+          rowsData.push([r.period, grp.make, r.lines, r.qoh, r.qohValue.toFixed(2), r.qavl, r.qavlValue.toFixed(2), r.qpr, r.qprValue.toFixed(2), r.qps, r.qpsValue.toFixed(2), r.qrobo, r.qroboValue.toFixed(2), r.openRoQty, r.openRoValue.toFixed(2)]);
         });
-        rowsData.push([`Total ${grp.make}`, '', String(grp.totals.lines), String(grp.totals.qoh), grp.totals.qohValue.toFixed(2), String(grp.totals.qavl), grp.totals.qavlValue.toFixed(2), String(grp.totals.qpr), grp.totals.qprValue.toFixed(2), String(grp.totals.qps), grp.totals.qpsValue.toFixed(2), String(grp.totals.qrobo), grp.totals.qroboValue.toFixed(2), String(grp.totals.openRoQty), grp.totals.openRoValue.toFixed(2)]);
+        rowsData.push([`Total ${grp.make}`, '', grp.totals.lines, grp.totals.qoh, grp.totals.qohValue.toFixed(2), grp.totals.qavl, grp.totals.qavlValue.toFixed(2), grp.totals.qpr, grp.totals.qprValue.toFixed(2), grp.totals.qps, grp.totals.qpsValue.toFixed(2), grp.totals.qrobo, grp.totals.qroboValue.toFixed(2), grp.totals.openRoQty, grp.totals.openRoValue.toFixed(2)]);
       });
     } else if (activeTab === 'age') {
       title = 'Summary_by_Age';
-      rowsData.push(['Make', 'Period', 'Lines', 'QOH', 'QOH Value', 'QAVL', 'QAVL Value', 'QPR', 'QPR Value', 'QPS', 'QPS Value', 'QROBO', 'QROBO Value', 'Open RO Qty', 'Open RO Value']);
+      headers = ['Make', 'Period', 'Lines', 'QOH', 'QOH Value ($)', 'QAVL', 'QAVL Value ($)', 'QPR', 'QPR Value ($)', 'QPS', 'QPS Value ($)', 'QROBO', 'QROBO Value ($)', 'Open RO Qty', 'Open RO Value ($)'];
       filteredSummaryByAge.forEach((grp: any) => {
         grp.makes.forEach((r: any) => {
-          rowsData.push([r.make, grp.period, String(r.lines), String(r.qoh), r.qohValue.toFixed(2), String(r.qavl), r.qavlValue.toFixed(2), String(r.qpr), r.qprValue.toFixed(2), String(r.qps), r.qpsValue.toFixed(2), String(r.qrobo), r.qroboValue.toFixed(2), String(r.openRoQty), r.openRoValue.toFixed(2)]);
+          rowsData.push([r.make, grp.period, r.lines, r.qoh, r.qohValue.toFixed(2), r.qavl, r.qavlValue.toFixed(2), r.qpr, r.qprValue.toFixed(2), r.qps, r.qpsValue.toFixed(2), r.qrobo, r.qroboValue.toFixed(2), r.openRoQty, r.openRoValue.toFixed(2)]);
         });
-        rowsData.push([`Total ${grp.period}`, '', String(grp.totals.lines), String(grp.totals.qoh), grp.totals.qohValue.toFixed(2), String(grp.totals.qavl), grp.totals.qavlValue.toFixed(2), String(grp.totals.qpr), grp.totals.qprValue.toFixed(2), String(grp.totals.qps), grp.totals.qpsValue.toFixed(2), String(grp.totals.qrobo), grp.totals.qroboValue.toFixed(2), String(grp.totals.openRoQty), grp.totals.openRoValue.toFixed(2)]);
+        rowsData.push([`Total ${grp.period}`, '', grp.totals.lines, grp.totals.qoh, grp.totals.qohValue.toFixed(2), grp.totals.qavl, grp.totals.qavlValue.toFixed(2), grp.totals.qpr, grp.totals.qprValue.toFixed(2), grp.totals.qps, grp.totals.qpsValue.toFixed(2), grp.totals.qrobo, grp.totals.qroboValue.toFixed(2), grp.totals.openRoQty, grp.totals.openRoValue.toFixed(2)]);
       });
     } else if (activeTab === 'source') {
       title = 'Summary_by_Source';
-      rowsData.push(['Source', 'Make', 'Lines', 'QOH', 'QOH Value', 'QAVL', 'QAVL Value', 'QPR', 'QPR Value', 'QPS', 'QPS Value', 'QROBO', 'QROBO Value', 'Open RO Qty', 'Open RO Value']);
+      headers = ['Source', 'Make', 'Lines', 'QOH', 'QOH Value ($)', 'QAVL', 'QAVL Value ($)', 'QPR', 'QPR Value ($)', 'QPS', 'QPS Value ($)', 'QROBO', 'QROBO Value ($)', 'Open RO Qty', 'Open RO Value ($)'];
       filteredSummaryBySource.forEach((grp: any) => {
         grp.sources.forEach((r: any) => {
-          rowsData.push([r.source, grp.make, String(r.lines), String(r.qoh), r.qohValue.toFixed(2), String(r.qavl), r.qavlValue.toFixed(2), String(r.qpr), r.qprValue.toFixed(2), String(r.qps), r.qpsValue.toFixed(2), String(r.qrobo), r.qroboValue.toFixed(2), String(r.openRoQty), r.openRoValue.toFixed(2)]);
+          rowsData.push([r.source, grp.make, r.lines, r.qoh, r.qohValue.toFixed(2), r.qavl, r.qavlValue.toFixed(2), r.qpr, r.qprValue.toFixed(2), r.qps, r.qpsValue.toFixed(2), r.qrobo, r.qroboValue.toFixed(2), r.openRoQty, r.openRoValue.toFixed(2)]);
         });
-        rowsData.push([`Total ${grp.make}`, '', String(grp.totals.lines), String(grp.totals.qoh), grp.totals.qohValue.toFixed(2), String(grp.totals.qavl), grp.totals.qavlValue.toFixed(2), String(grp.totals.qpr), grp.totals.qprValue.toFixed(2), String(grp.totals.qps), grp.totals.qpsValue.toFixed(2), String(grp.totals.qrobo), grp.totals.qroboValue.toFixed(2), String(grp.totals.openRoQty), grp.totals.openRoValue.toFixed(2)]);
+        rowsData.push([`Total ${grp.make}`, '', grp.totals.lines, grp.totals.qoh, grp.totals.qohValue.toFixed(2), grp.totals.qavl, grp.totals.qavlValue.toFixed(2), grp.totals.qpr, grp.totals.qprValue.toFixed(2), grp.totals.qps, grp.totals.qpsValue.toFixed(2), grp.totals.qrobo, grp.totals.qroboValue.toFixed(2), grp.totals.openRoQty, grp.totals.openRoValue.toFixed(2)]);
       });
     } else if (activeTab === 'neverSold') {
       title = 'Parts_Never_Sold';
-      rowsData.push(['Period', 'Make', 'Lines', 'QOH', 'QOH Value', 'QAVL', 'QAVL Value', 'QPR', 'QPR Value', 'QPS', 'QPS Value', 'QROBO', 'QROBO Value', 'Open RO Qty', 'Open RO Value']);
+      headers = ['Period', 'Make', 'Lines', 'QOH', 'QOH Value ($)', 'QAVL', 'QAVL Value ($)', 'QPR', 'QPR Value ($)', 'QPS', 'QPS Value ($)', 'QROBO', 'QROBO Value ($)', 'Open RO Qty', 'Open RO Value ($)'];
       filteredPartsNeverSold.forEach((grp: any) => {
         grp.periods.forEach((r: any) => {
-          rowsData.push([r.period, grp.make, String(r.lines), String(r.qoh), r.qohValue.toFixed(2), String(r.qavl), r.qavlValue.toFixed(2), String(r.qpr), r.qprValue.toFixed(2), String(r.qps), r.qpsValue.toFixed(2), String(r.qrobo), r.qroboValue.toFixed(2), String(r.openRoQty), r.openRoValue.toFixed(2)]);
+          rowsData.push([r.period, grp.make, r.lines, r.qoh, r.qohValue.toFixed(2), r.qavl, r.qavlValue.toFixed(2), r.qpr, r.qprValue.toFixed(2), r.qps, r.qpsValue.toFixed(2), r.qrobo, r.qroboValue.toFixed(2), r.openRoQty, r.openRoValue.toFixed(2)]);
         });
-        rowsData.push([`Total ${grp.make}`, '', String(grp.totals.lines), String(grp.totals.qoh), grp.totals.qohValue.toFixed(2), String(grp.totals.qavl), grp.totals.qavlValue.toFixed(2), String(grp.totals.qpr), grp.totals.qprValue.toFixed(2), String(grp.totals.qps), grp.totals.qpsValue.toFixed(2), String(grp.totals.qrobo), grp.totals.qroboValue.toFixed(2), String(grp.totals.openRoQty), grp.totals.openRoValue.toFixed(2)]);
+        rowsData.push([`Total ${grp.make}`, '', grp.totals.lines, grp.totals.qoh, grp.totals.qohValue.toFixed(2), grp.totals.qavl, grp.totals.qavlValue.toFixed(2), grp.totals.qpr, grp.totals.qprValue.toFixed(2), grp.totals.qps, grp.totals.qpsValue.toFixed(2), grp.totals.qrobo, grp.totals.qroboValue.toFixed(2), grp.totals.openRoQty, grp.totals.openRoValue.toFixed(2)]);
       });
     } else if (activeTab === 'returns') {
       title = 'Parts_for_Return';
-      rowsData.push(['Source', 'Make', 'Lines', 'Ret Parts Value', 'Ret Penalty Value']);
-      rowsData.push(['Total', '', '0', '0.00', '0.00']);
+      headers = ['Source', 'Make', 'Lines', 'Ret Parts Value ($)', 'Ret Penalty Value ($)'];
+      rowsData.push(['Total', '', 0, '0.00', '0.00']);
     }
 
     if (activeTab !== 'returns') {
-      rowsData.push(['Total', '', String(activeGrandTotal.lines), String(activeGrandTotal.qoh), activeGrandTotal.qohValue.toFixed(2), String(activeGrandTotal.qavl), activeGrandTotal.qavlValue.toFixed(2), String(activeGrandTotal.qpr), activeGrandTotal.qprValue.toFixed(2), String(activeGrandTotal.qps), activeGrandTotal.qpsValue.toFixed(2), String(activeGrandTotal.qrobo), activeGrandTotal.qroboValue.toFixed(2), String(activeGrandTotal.openRoQty), activeGrandTotal.openRoValue.toFixed(2)]);
+      rowsData.push(['Grand Total', '', activeGrandTotal.lines, activeGrandTotal.qoh, activeGrandTotal.qohValue.toFixed(2), activeGrandTotal.qavl, activeGrandTotal.qavlValue.toFixed(2), activeGrandTotal.qpr, activeGrandTotal.qprValue.toFixed(2), activeGrandTotal.qps, activeGrandTotal.qpsValue.toFixed(2), activeGrandTotal.qrobo, activeGrandTotal.qroboValue.toFixed(2), activeGrandTotal.openRoQty, activeGrandTotal.openRoValue.toFixed(2)]);
     }
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + rowsData.map((e) => e.map((val) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `${title}_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `${title}_Oct_2026`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rowsData);
+    } else {
+      downloadXLS(filename, headers, rowsData, title.replace(/_/g, ' '));
+    }
     setDownloadOpen(false);
+  };
+
+  const handleExportDetailedParts = (type: 'csv' | 'xls') => {
+    if (!filteredParts.length) return;
+    const headers = ['Make', 'Part No', 'Part Description', 'Source', 'Age Period', 'Bin', 'QOH', 'QAVL', 'QPR', 'QPS', 'Cost ($)', 'Trade ($)', 'List ($)', 'QOH Value ($)'];
+    const rows = filteredParts.map((p: any) => [
+      p.make,
+      p.partNo,
+      p.partDesc,
+      p.source,
+      p.agePeriod,
+      p.bin1 || '—',
+      p.qoh,
+      p.qavl,
+      p.qpr,
+      p.qps,
+      p.lastCost != null ? p.lastCost.toFixed(2) : '0.00',
+      p.tradePrice != null ? p.tradePrice.toFixed(2) : '0.00',
+      p.listPrice != null ? p.listPrice.toFixed(2) : '0.00',
+      p.qohValue != null ? p.qohValue.toFixed(2) : '0.00',
+    ]);
+
+    const filename = `Parts_Inventory_Detailed_Oct_2026`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Parts Inventory Detailed');
+    }
   };
 
   return (
@@ -828,7 +856,7 @@ export default function PartsInventoryAnalysisPage() {
             >
               <button
                 type="button"
-                onClick={handleExportTableCSV}
+                onClick={() => handleExportTable('csv')}
                 style={{
                   width: '100%',
                   textAlign: 'left',
@@ -849,7 +877,7 @@ export default function PartsInventoryAnalysisPage() {
               </button>
               <button
                 type="button"
-                onClick={handleExportTableCSV}
+                onClick={() => handleExportTable('xls')}
                 style={{
                   width: '100%',
                   textAlign: 'left',
@@ -879,10 +907,17 @@ export default function PartsInventoryAnalysisPage() {
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
-              onClick={handleExportTableCSV}
-              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+              onClick={() => handleExportDetailedParts('csv')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
             >
               📥 Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportDetailedParts('xls')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+            >
+              📊 Export XLS
             </button>
             <button
               type="button"

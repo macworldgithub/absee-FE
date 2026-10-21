@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function PartsPendingInvoicesPage() {
   const { dealerId, dealerName } = useDealer();
@@ -42,9 +43,9 @@ export default function PartsPendingInvoicesPage() {
     });
   }, [pendingInvoices, searchQuery]);
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!filtered.length) return;
-    const headers = ['Invoice#', 'Inv Date', 'Posted', 'Age', 'Age Cat', 'Counterman', 'Sale Type', 'Sale Category', 'Expected Close', 'Inv Sales', 'Inv Cost', 'Inv GP', 'Pay Method', 'Make', 'Customer Name', 'Notes'];
+    const headers = ['Invoice#', 'Inv Date', 'Posted', 'Age', 'Age Cat', 'Counterman', 'Sale Type', 'Sale Category', 'Expected Close', 'Inv Sales ($)', 'Inv Cost ($)', 'Inv GP ($)', 'Pay Method', 'Make', 'Customer Name', 'Notes'];
     const rows = filtered.map((inv: any) => [
       inv.invoiceNo,
       inv.invDate,
@@ -55,22 +56,21 @@ export default function PartsPendingInvoicesPage() {
       inv.saleType,
       inv.saleCategory,
       inv.expectedClose,
-      `$${inv.invSales?.toFixed(2)}`,
-      `$${inv.invCost?.toFixed(2)}`,
-      `$${inv.invGp?.toFixed(2)}`,
+      inv.invSales != null ? inv.invSales.toFixed(2) : '0.00',
+      inv.invCost != null ? inv.invCost.toFixed(2) : '0.00',
+      inv.invGp != null ? inv.invGp.toFixed(2) : '0.00',
       inv.payMethod,
       inv.acctgMake,
       inv.customerName,
       inv.notes,
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].map((e: any) => e.map((val: any) => `"${val}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Parts_Pending_Invoices_Oct_2026.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
+    const filename = `Parts_Pending_Invoices_Oct_2026`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Pending Invoices');
+    }
   };
 
   return (
@@ -156,10 +156,17 @@ export default function PartsPendingInvoicesPage() {
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
-              onClick={handleExportCSV}
-              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+              onClick={() => handleExport('csv')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
             >
               📥 Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('xls')}
+              style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '5px 12px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+            >
+              📊 Export XLS
             </button>
             <button
               type="button"

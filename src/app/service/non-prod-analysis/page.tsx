@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import PieChart3D, { PieSliceData } from '@/components/PieChart3D';
 import { useDealer } from '@/context/DealerContext';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export default function NonProdPage() {
   const { dealerId, dealerName } = useDealer();
@@ -88,53 +89,61 @@ export default function NonProdPage() {
     setExpandedDollars((prev) => ({ ...prev, [loc]: !prev[loc] }));
   };
 
-  const handleExportCSV = () => {
+  const handleExport = (type: 'csv' | 'xls') => {
     if (!data) return;
-    const rows: string[][] = [
-      [`NON-PRODUCTIVE ANALYSIS - ${dealerName.toUpperCase()}`],
-      ['Location / Tech Name', 'Classification', 'Allocation', 'CLEANING', 'TRAINING', 'ROAD TEST', 'OFFICE', 'SS (NO DESC)', 'Total Hours'],
+    const headers = [
+      'Location / Tech Name',
+      'Classification',
+      'Allocation',
+      'CLEANING (Hrs)',
+      'TRAINING (Hrs)',
+      'ROAD TEST (Hrs)',
+      'OFFICE (Hrs)',
+      'SS (NO DESC) (Hrs)',
+      'Total Hours',
+      'Total Dollars ($)'
     ];
 
-    tableHours.forEach((r: any) => {
+    const rows: (string | number)[][] = [];
+
+    tableHours.forEach((row: any) => {
+      const dRow = tableDollars.find((d: any) => d.location === row.location);
       rows.push([
-        r.location,
+        row.location,
         '—',
         '—',
-        r.cleaning.toFixed(2),
-        r.training.toFixed(2),
-        r.roadTest.toFixed(2),
-        r.office.toFixed(2),
-        r.ss.toFixed(2),
-        r.total.toFixed(2),
+        row.cleaning?.toFixed(2) ?? '0.00',
+        row.training?.toFixed(2) ?? '0.00',
+        row.roadTest?.toFixed(2) ?? '0.00',
+        row.office?.toFixed(2) ?? '0.00',
+        row.ss?.toFixed(2) ?? '0.00',
+        row.total?.toFixed(2) ?? '0.00',
+        dRow?.total ? dRow.total.toFixed(2) : '0.00',
       ]);
+
+      const techsForLoc = techDetails.filter((t: any) => t.location === row.location);
+      techsForLoc.forEach((tech: any) => {
+        rows.push([
+          `   ${tech.id} - ${tech.name}`,
+          tech.classification || '—',
+          tech.allocation || '—',
+          tech.hours?.cleaning?.toFixed(2) || '0.00',
+          tech.hours?.training?.toFixed(2) || '0.00',
+          tech.hours?.roadTest?.toFixed(2) || '0.00',
+          tech.hours?.office?.toFixed(2) || '0.00',
+          tech.hours?.ss?.toFixed(2) || '0.00',
+          tech.hours?.total?.toFixed(2) || '0.00',
+          tech.dollars?.total?.toFixed(2) || '0.00',
+        ]);
+      });
     });
 
-    rows.push([]);
-    rows.push(['NON-PRODUCTIVE ANALYSIS - DOLLARS BREAKDOWN']);
-    rows.push(['Location / Tech Name', 'Classification', 'Allocation', 'CLEANING', 'TRAINING', 'ROAD TEST', 'OFFICE', 'SS (NO DESC)', 'Total Dollars']);
-
-    tableDollars.forEach((r: any) => {
-      rows.push([
-        r.location,
-        '—',
-        '—',
-        `$${r.cleaning.toFixed(2)}`,
-        `$${r.training.toFixed(2)}`,
-        `$${r.roadTest.toFixed(2)}`,
-        `$${r.office.toFixed(2)}`,
-        `$${r.ss.toFixed(2)}`,
-        `$${r.total.toFixed(2)}`,
-      ]);
-    });
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Non_Prod_Analysis_${dealerId}_${selectedPeriod.replace(/\s+/g, '_')}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `Non_Prod_Analysis_${dealerId}_${selectedPeriod.replace(/\s+/g, '_')}`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Non-Productive Analysis');
+    }
     setExportOpen(false);
   };
 
@@ -401,7 +410,7 @@ export default function NonProdPage() {
                   }}
                 >
                   <button
-                    onClick={handleExportCSV}
+                    onClick={() => handleExport('csv')}
                     style={{
                       width: '100%',
                       padding: '8px 14px',
@@ -415,7 +424,24 @@ export default function NonProdPage() {
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#edf2f7')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                   >
-                    📄 Export as CSV
+                    📥 Export to CSV
+                  </button>
+                  <button
+                    onClick={() => handleExport('xls')}
+                    style={{
+                      width: '100%',
+                      padding: '8px 14px',
+                      textAlign: 'left',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '12px',
+                      color: '#2d3748',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#edf2f7')}
+                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                  >
+                    📊 Export to XLS
                   </button>
                   <button
                     onClick={() => { window.print(); setExportOpen(false); }}

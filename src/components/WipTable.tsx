@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from 'react';
+import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 
 export interface TechnicianRow {
   techNo: string;
@@ -73,34 +74,33 @@ export default function WipTable({ technicians, dealerships, totals }: WipTableP
     }
   };
 
-  // Export to CSV
-  const exportCsv = () => {
+  // Export to CSV or XLS
+  const handleExport = (type: 'csv' | 'xls') => {
     const headers = [
       'Tech No', 'Tech Name', 'Location', 'Classification', 'Allocation',
       'Open WIP Hrs', 'Close WIP Hrs', 'Change', 'Close WIP $', 'Un App Hrs', 'Unapp $'
     ];
     const rows = technicians.map((t) => [
       t.techNo,
-      `"${t.techName}"`,
-      `"${t.location}"`,
-      `"${t.classification || ''}"`,
+      t.techName,
+      t.location,
+      t.classification || '',
       `${t.allocation}%`,
       (t.openWipHours ?? 0).toFixed(2),
       (t.closeWipHours ?? 0).toFixed(2),
       (t.change ?? 0).toFixed(2),
-      (t.closeWipDollars ?? 0).toFixed(2),
+      `$${(t.closeWipDollars ?? 0).toFixed(2)}`,
       (t.unappHours ?? 0).toFixed(2),
-      (t.unappDollars ?? 0).toFixed(2),
+      `$${(t.unappDollars ?? 0).toFixed(2)}`,
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Tech_WIP_Report_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const filename = `Tech_WIP_Report_${new Date().toISOString().split('T')[0]}`;
+    if (type === 'csv') {
+      downloadCSV(filename, headers, rows);
+    } else {
+      downloadXLS(filename, headers, rows, 'Tech WIP Hours');
+    }
+    setExportOpen(false);
   };
 
   const filteredTechs = useMemo(() => {
@@ -358,7 +358,7 @@ export default function WipTable({ technicians, dealerships, totals }: WipTableP
             overflow: 'hidden',
           }}>
             <button
-              onClick={exportCsv}
+              onClick={() => handleExport('csv')}
               style={{
                 width: '100%',
                 textAlign: 'left',
@@ -378,7 +378,7 @@ export default function WipTable({ technicians, dealerships, totals }: WipTableP
               <span>📥</span> Export to CSV
             </button>
             <button
-              onClick={exportCsv}
+              onClick={() => handleExport('xls')}
               style={{
                 width: '100%',
                 textAlign: 'left',
