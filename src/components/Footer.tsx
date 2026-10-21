@@ -22,7 +22,7 @@ export default function Footer() {
         <li><a href="#remote" onClick={(e) => { e.preventDefault(); alert('Remote Support channel active'); }}>Remote Support</a></li>
         <li><a href="#help" onClick={(e) => { e.preventDefault(); alert('Documentation and Help Guide available'); }}>Help</a></li>
         <li><a href="#contact" onClick={(e) => { e.preventDefault(); alert('Support team contact: support@neximet.com'); }}>Contact</a></li>
-        <li>&copy; Copyright Neximet 2026. Powered by Modern NestJS + Next.js</li>
+        <li>&copy; Copyright Neximet 2026. All rights reserved.</li>
       </ul>
     </footer>
   );
