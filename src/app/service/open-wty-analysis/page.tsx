@@ -1,0 +1,378 @@
+"use client";
+
+import React, { useEffect, useState, useMemo } from 'react';
+import { useDealer } from '@/context/DealerContext';
+import PieChart3D, { PieSliceData } from '@/components/PieChart3D';
+
+export default function OpenWtyPage() {
+  const { dealerId, dealerName } = useDealer();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedMake, setSelectedMake] = useState('Filter Makes');
+  const [selectedCat, setSelectedCat] = useState('Filter Categories');
+  const [exportOpen, setExportOpen] = useState(false);
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        setLoading(true);
+        const res = await fetch(`http://localhost:3001/api/reports/open-wty?dealerId=${dealerId}`);
+        const json = await res.json();
+        setData(json);
+      } catch (err) {
+        console.error('Error fetching warranty data:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadData();
+  }, [dealerId]);
+
+  const roTotals = data?.roTotalsByClaimStatus || { rows: [], grandTotal: {}, percentages: {}, pieChart: [] };
+  const wtyCosts = data?.wtyCostByClaimStatus || { rows: [], grandTotal: {}, pieChart: [] };
+
+  const darkColorMap: Record<string, string> = {
+    '#3366cc': '#24478f',
+    '#109618': '#0b6610',
+    '#dc3912': '#9e290d',
+    '#ff9900': '#b86e00',
+  };
+
+  const roTotalsPieData: PieSliceData[] = useMemo(() => {
+    const list = roTotals.pieChart || [];
+    return list.map((item: any) => ({
+      name: item.name,
+      value: item.count || item.pct,
+      formatted: `${item.count} ROs`,
+      percentage: `${item.pct}%`,
+      color: item.color || '#3366cc',
+      darkColor: darkColorMap[item.color] || '#24478f',
+    }));
+  }, [roTotals]);
+
+  const wtyCostsPieData: PieSliceData[] = useMemo(() => {
+    const list = wtyCosts.pieChart || [];
+    return list.map((item: any) => ({
+      name: item.name,
+      value: item.amount || item.pct,
+      formatted: `$ ${Number(item.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      percentage: `${item.pct}%`,
+      color: item.color || '#3366cc',
+      darkColor: darkColorMap[item.color] || '#24478f',
+    }));
+  }, [wtyCosts]);
+
+  const handleExportCSV = () => {
+    if (!data) return;
+    const rows: string[][] = [
+      ['OPEN WARRANTY ANALYSIS - RO TOTALS BY CLAIM STATUS AND AGEING'],
+      ['Status', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total'],
+    ];
+
+    roTotals.rows.forEach((r: any) => {
+      rows.push([r.status, r.current.toString(), r.age31_60.toString(), r.age61_90.toString(), r.age91_120.toString(), r.over120.toString(), r.total.toString()]);
+    });
+
+    rows.push([]);
+    rows.push(['OPEN WARRANTY ANALYSIS - WTY COST BY CLAIM STATUS AND AGEING'],
+      ['Status', 'CURRENT', '31-60', '61-90', '91-120', '>120', 'Total']);
+
+    wtyCosts.rows.forEach((r: any) => {
+      rows.push([r.status, `$${r.current.toFixed(2)}`, `$${r.age31_60.toFixed(2)}`, `$${r.age61_90.toFixed(2)}`, `$${r.age91_120.toFixed(2)}`, `$${r.over120.toFixed(2)}`, `$${r.total.toFixed(2)}`]);
+    });
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.map((val) => `"${val}"`).join(',')).join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `Open_Warranty_Analysis_Oct_2026.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setExportOpen(false);
+  };
+
+  return (
+    <div className="page-container" style={{ maxWidth: '1480px' }}>
+      {/* Title matching screenshot */}
+      <div className="report-header" style={{ marginBottom: '14px' }}>
+        <h1 className="report-title">
+          Open Warranty Analysis
+        </h1>
+
+        {/* Filter bar matching screenshot */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '6px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', padding: '4px 10px', fontSize: '12px', fontWeight: 600 }}>
+            Current Report <span style={{ marginLeft: '8px', color: '#a0aec0', cursor: 'pointer' }}>✕</span>
+          </div>
+
+          <select 
+            className="filter-select" 
+            value={selectedMake} 
+            onChange={(e) => setSelectedMake(e.target.value)}
+            style={{ padding: '4px 12px', fontSize: '12px' }}
+          >
+            <option>Filter Makes</option>
+            <option>Hyundai</option>
+            <option>Chery</option>
+          </select>
+
+          <select 
+            className="filter-select" 
+            value={selectedCat} 
+            onChange={(e) => setSelectedCat(e.target.value)}
+            style={{ padding: '4px 12px', fontSize: '12px' }}
+          >
+            <option>Filter Categories</option>
+            <option>Warranty</option>
+            <option>Customer</option>
+          </select>
+
+          <span 
+            onClick={() => { setSelectedMake('Filter Makes'); setSelectedCat('Filter Categories'); }}
+            style={{ color: '#2c5e9e', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
+          >
+            reset
+          </span>
+        </div>
+      </div>
+
+      {loading && (
+        <div style={{ padding: '80px', textAlign: 'center', color: '#2c5e9e', fontSize: '15px' }}>
+          ⏳ Loading Open Warranty Analysis Data...
+        </div>
+      )}
+
+      {data && !loading && (
+        <>
+          {/* Executive KPI Summary Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
+            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #3366cc' }}>
+              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Open Warranty ROs</div>
+              <div style={{ fontSize: '20px', fontWeight: 800, color: '#1a365d', marginTop: '4px' }}>
+                500 Claims
+              </div>
+              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>269 Current / 231 Aged</div>
+            </div>
+
+            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #dc3912' }}>
+              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Warranty Exposure</div>
+              <div style={{ fontSize: '20px', fontWeight: 800, color: '#dc3912', marginTop: '4px' }}>
+                $372,962.12
+              </div>
+              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Unrecovered Warranty Dollars</div>
+            </div>
+
+            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #3366cc' }}>
+              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Sub Time Expired Cost</div>
+              <div style={{ fontSize: '20px', fontWeight: 800, color: '#2b6cb0', marginTop: '4px' }}>
+                $191,041.98
+              </div>
+              <div style={{ fontSize: '11px', color: '#c53030', marginTop: '2px', fontWeight: 600 }}>51.2% of Total Exposure</div>
+            </div>
+
+            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #ff9900' }}>
+              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Sub Due NOW</div>
+              <div style={{ fontSize: '20px', fontWeight: 800, color: '#ff9900', marginTop: '4px' }}>
+                41 ROs ($36,175.59)
+              </div>
+              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Urgent Submission Window</div>
+            </div>
+          </div>
+
+          {/* Section 1: RO Totals by Claim Status and Ageing matching screenshot */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '32px' }}>
+            {/* Left Table */}
+            <div>
+              <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#1a365d', marginBottom: '8px' }}>
+                RO Totals by Claim Status and Ageing
+              </h3>
+              <div className="table-wrapper" style={{ boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+                <table className="report-table" style={{ fontSize: '11.5px' }}>
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th className="text-right">CURRENT</th>
+                      <th className="text-right">31-60</th>
+                      <th className="text-right">61-90</th>
+                      <th className="text-right">91-120</th>
+                      <th className="text-right">&gt;120</th>
+                      <th className="text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {roTotals.rows.map((r: any) => (
+                      <tr key={r.status}>
+                        <td style={{ fontWeight: 600 }}>{r.status}</td>
+                        <td className="text-right">{r.current}</td>
+                        <td className="text-right">{r.age31_60}</td>
+                        <td className="text-right">{r.age61_90}</td>
+                        <td className="text-right">{r.age91_120}</td>
+                        <td className="text-right">{r.over120}</td>
+                        <td className="text-right" style={{ fontWeight: 700 }}>{r.total}</td>
+                      </tr>
+                    ))}
+                    <tr className="total-row">
+                      <td><strong>Grand Total</strong></td>
+                      <td className="text-right">{roTotals.grandTotal.current}</td>
+                      <td className="text-right">{roTotals.grandTotal.age31_60}</td>
+                      <td className="text-right">{roTotals.grandTotal.age61_90}</td>
+                      <td className="text-right">{roTotals.grandTotal.age91_120}</td>
+                      <td className="text-right">{roTotals.grandTotal.over120}</td>
+                      <td className="text-right"><strong>{roTotals.grandTotal.total}</strong></td>
+                    </tr>
+                    <tr style={{ background: '#f7fafc', fontWeight: 600, color: '#4a5568' }}>
+                      <td className="text-right">%</td>
+                      <td className="text-right">{roTotals.percentages.current}</td>
+                      <td className="text-right">{roTotals.percentages.age31_60}</td>
+                      <td className="text-right">{roTotals.percentages.age61_90}</td>
+                      <td className="text-right">{roTotals.percentages.age91_120}</td>
+                      <td className="text-right">{roTotals.percentages.over120}</td>
+                      <td className="text-right">{roTotals.percentages.total}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Right Chart: RO Totals 3D Pie Chart */}
+            <div className="report-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
+              <PieChart3D
+                title="RO Totals by Claim Status"
+                data={roTotalsPieData}
+                width={440}
+                height={280}
+              />
+            </div>
+          </div>
+
+          {/* Section 2: Wty Cost by Claim Status and Ageing matching screenshot */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '26px' }}>
+            {/* Left Table */}
+            <div>
+              <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#1a365d', marginBottom: '8px' }}>
+                Wty Cost by Claim Status and Ageing
+              </h3>
+              <div className="table-wrapper" style={{ boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+                <table className="report-table" style={{ fontSize: '11.5px' }}>
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th className="text-right">CURRENT</th>
+                      <th className="text-right">31-60</th>
+                      <th className="text-right">61-90</th>
+                      <th className="text-right">91-120</th>
+                      <th className="text-right">&gt;120</th>
+                      <th className="text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {wtyCosts.rows.map((r: any) => (
+                      <tr key={r.status}>
+                        <td style={{ fontWeight: 600 }}>{r.status}</td>
+                        <td className="text-right">$ {r.current.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        <td className="text-right">$ {r.age31_60.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        <td className="text-right">$ {r.age61_90.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        <td className="text-right">$ {r.age91_120.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        <td className="text-right">$ {r.over120.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                        <td className="text-right" style={{ fontWeight: 700 }}>$ {r.total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                    ))}
+                    <tr className="total-row">
+                      <td><strong>Grand Total</strong></td>
+                      <td className="text-right">$ {wtyCosts.grandTotal.current?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">$ {wtyCosts.grandTotal.age31_60?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">$ {wtyCosts.grandTotal.age61_90?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">$ {wtyCosts.grandTotal.age91_120?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">$ {wtyCosts.grandTotal.over120?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right"><strong>$ {wtyCosts.grandTotal.total?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Right Chart: Wty Cost 3D Pie Chart */}
+            <div className="report-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
+              <PieChart3D
+                title="Warranty Cost by Claim Status"
+                data={wtyCostsPieData}
+                width={440}
+                height={280}
+              />
+            </div>
+          </div>
+
+          {/* Action Export Button matching screenshot */}
+          <div style={{ marginTop: '16px', position: 'relative', display: 'inline-block' }}>
+            <button 
+              className="btn-primary" 
+              onClick={() => setExportOpen(!exportOpen)}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+            >
+              <span>DOWNLOAD TABLE</span>
+              <span style={{ fontSize: '10px' }}>▼</span>
+            </button>
+
+            {exportOpen && (
+              <div style={{
+                position: 'absolute',
+                top: '100%',
+                left: 0,
+                marginTop: '4px',
+                background: '#ffffff',
+                border: '1px solid #cbd5e0',
+                borderRadius: '4px',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                zIndex: 100,
+                minWidth: '160px',
+                overflow: 'hidden',
+              }}>
+                <button
+                  onClick={handleExportCSV}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '8px 14px',
+                    border: 'none',
+                    background: 'none',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    color: '#2d3748',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#edf2f7')}
+                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                >
+                  <span>📥</span> Export to CSV
+                </button>
+                <button
+                  onClick={handleExportCSV}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '8px 14px',
+                    border: 'none',
+                    background: 'none',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    color: '#2d3748',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#edf2f7')}
+                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                >
+                  <span>📊</span> Export to XLS
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
