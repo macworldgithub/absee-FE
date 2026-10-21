@@ -16,12 +16,12 @@ export default function HomePage() {
         if (res.ok) {
           const list = await res.json();
           setDealers(list);
-          setApiStatus('Online (Connected to NestJS Port 3001)');
+          setApiStatus('Operational');
         } else {
-          setApiStatus('API Error');
+          setApiStatus('Service Interrupted');
         }
       } catch (e) {
-        setApiStatus('Offline (Please ensure NestJS is running on port 3001)');
+        setApiStatus('Connecting...');
       }
     }
     checkApi();
@@ -109,13 +109,13 @@ export default function HomePage() {
             <h1 style={{ fontSize: '28px', fontWeight: 800, marginTop: '8px', marginBottom: '8px' }}>
               Automotive Performance Reporting
             </h1>
-            <p style={{ opacity: 0.9, fontSize: '14px', maxWidth: '650px' }}>
-              Modern, decoupled NestJS + Next.js reporting architecture. Zero dependency on legacy PHP server uptime, fully responsive, and auto-updating.
+            <p style={{ opacity: 0.9, fontSize: '14px', maxWidth: '650px', lineHeight: '1.5' }}>
+              Centralized performance reporting, analytics, and departmental tracking across Service, Parts, and Dealership Operations.
             </p>
           </div>
 
           <div style={{ background: 'rgba(0,0,0,0.2)', padding: '16px', borderRadius: '8px', minWidth: '240px' }}>
-            <div style={{ fontSize: '11px', textTransform: 'uppercase', opacity: 0.8, fontWeight: 700 }}>NestJS API Backend</div>
+            <div style={{ fontSize: '11px', textTransform: 'uppercase', opacity: 0.8, fontWeight: 700 }}>System Status</div>
             <div style={{ fontSize: '14px', fontWeight: 700, color: '#a7f3d0', marginTop: '4px' }}>
               ● {apiStatus}
             </div>

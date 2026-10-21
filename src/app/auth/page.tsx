@@ -374,7 +374,7 @@ export default function AuthPage() {
           </button>
         </form>
 
-        {/* Security / Production Footer Badge */}
+        {/* Footer */}
         <div
           style={{
             marginTop: '28px',
@@ -383,16 +383,9 @@ export default function AuthPage() {
             textAlign: 'center',
             fontSize: '11px',
             color: '#64748b',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-            <span>🔒</span>
-            <span>256-bit TLS Encrypted Session • MongoDB Atlas Production</span>
-          </div>
-          <div>Booran Motors Group • Neximet Automotive Reporting</div>
+          <div>Booran Motors Group • Neximet Automotive Performance Reporting</div>
         </div>
       </div>
     </div>
