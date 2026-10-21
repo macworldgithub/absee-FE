@@ -17,11 +17,15 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (credentials: { email: string; password: string }) => Promise<{ success: boolean; message?: string }>;
-  register: (data: { name: string; email: string; password: string; dealership?: string; dealerId?: number }) => Promise<{ success: boolean; message?: string }>;
   logout: () => void;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+const getApiBase = () => {
+  if (typeof window !== 'undefined') {
+    return '/api';
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+};
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
@@ -29,7 +33,6 @@ const AuthContext = createContext<AuthContextType>({
   isAuthenticated: false,
   isLoading: true,
   login: async () => ({ success: false }),
-  register: async () => ({ success: false }),
   logout: () => {},
 });
 
@@ -38,7 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Initialize session from localStorage or verify with backend
+  // Initialize session strictly from localStorage and verify with backend
   useEffect(() => {
     async function initAuth() {
       try {
@@ -47,11 +50,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (storedToken && storedUser) {
           try {
-            setUser(JSON.parse(storedUser));
+            const parsedUser = JSON.parse(storedUser);
+            setUser(parsedUser);
             setToken(storedToken);
 
-            // Verify with /auth/me in background
-            const res = await fetch(`${API_BASE}/auth/me`, {
+            // Verify token validity against backend /auth/me
+            const res = await fetch(`${getApiBase()}/auth/me`, {
               headers: { Authorization: `Bearer ${storedToken}` },
             });
 
@@ -60,40 +64,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setUser(freshUser);
               localStorage.setItem('neximet_user', JSON.stringify(freshUser));
             } else if (res.status === 401) {
-              // Token expired
+              // Token is invalid or expired
               localStorage.removeItem('neximet_auth_token');
               localStorage.removeItem('neximet_user');
               setUser(null);
               setToken(null);
             }
           } catch {
-            // Network offline or error, retain cached user
+            // Keep parsed user if offline/transient error
           }
         } else {
-          // Check if session endpoint provides active identity
-          try {
-            const res = await fetch(`${API_BASE}/auth/session`);
-            if (res.ok) {
-              const session = await res.json();
-              if (session && session.email) {
-                setUser({
-                  id: session.id,
-                  name: session.name,
-                  email: session.email,
-                  role: session.role || 'ADMIN',
-                  dealership: session.dealership || 'Booran Cheltenham Group',
-                  dealerId: session.dealerId || 783,
-                });
-                if (session.token) {
-                  setToken(session.token);
-                  localStorage.setItem('neximet_auth_token', session.token);
-                  localStorage.setItem('neximet_user', JSON.stringify(session));
-                }
-              }
-            }
-          } catch {
-            // Ignore
-          }
+          // No active credentials stored - user is unauthenticated
+          setUser(null);
+          setToken(null);
         }
       } finally {
         setIsLoading(false);
@@ -105,7 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (credentials: { email: string; password: string }) => {
     try {
-      const res = await fetch(`${API_BASE}/auth/login`, {
+      const res = await fetch(`${getApiBase()}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(credentials),
@@ -134,51 +117,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const register = async (userData: {
-    name: string;
-    email: string;
-    password: string;
-    dealership?: string;
-    dealerId?: number;
-  }) => {
-    try {
-      const res = await fetch(`${API_BASE}/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(userData),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        return {
-          success: false,
-          message: data.message || 'Registration failed',
-        };
-      }
-
-      setUser(data.user);
-      setToken(data.token);
-      localStorage.setItem('neximet_auth_token', data.token);
-      localStorage.setItem('neximet_user', JSON.stringify(data.user));
-
-      return { success: true, message: data.message || 'Registration successful' };
-    } catch (err: any) {
-      return {
-        success: false,
-        message: err.message || 'Network error connecting to authentication server',
-      };
-    }
-  };
-
   const logout = () => {
     try {
-      fetch(`${API_BASE}/auth/logout`, { method: 'POST' }).catch(() => {});
+      fetch(`${getApiBase()}/auth/logout`, { method: 'POST' }).catch(() => {});
     } catch {}
     localStorage.removeItem('neximet_auth_token');
     localStorage.removeItem('neximet_user');
     setUser(null);
     setToken(null);
+
+    // Immediately take user out of portal and send to login page
+    if (typeof window !== 'undefined') {
+      window.location.href = '/auth';
+    }
   };
 
   return (
@@ -189,7 +140,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !!user,
         isLoading,
         login,
-        register,
         logout,
       }}
     >

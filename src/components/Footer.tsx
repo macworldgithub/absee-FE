@@ -1,8 +1,15 @@
 "use client";
 
 import React from 'react';
+import { usePathname } from 'next/navigation';
 
 export default function Footer() {
+  const pathname = usePathname();
+
+  if (pathname === '/auth' || pathname === '/login' || pathname === '/signup') {
+    return null;
+  }
+
   return (
     <footer className="site-footer">
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

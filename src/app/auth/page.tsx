@@ -1,51 +1,40 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 
 export default function AuthPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const { login, register, isAuthenticated, user } = useAuth();
+  const { login, isAuthenticated, user, isLoading } = useAuth();
 
-  // Tab state: 'signin' or 'signup'
-  const initialTab = searchParams.get('tab') === 'signup' ? 'signup' : 'signin';
-  const [activeTab, setActiveTab] = useState<'signin' | 'signup'>(initialTab);
-
-  // Sign In state
+  // Sign In form fields
   const [signInEmail, setSignInEmail] = useState('');
   const [signInPassword, setSignInPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
-  const [showSignInPassword, setShowSignInPassword] = useState(false);
-
-  // Sign Up state
-  const [signUpName, setSignUpName] = useState('');
-  const [signUpEmail, setSignUpEmail] = useState('');
-  const [signUpDealership, setSignUpDealership] = useState('Booran Motors Group');
-  const [signUpPassword, setSignUpPassword] = useState('');
-  const [signUpConfirmPassword, setSignUpConfirmPassword] = useState('');
-  const [showSignUpPassword, setShowSignUpPassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Status feedback
-  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // If already authenticated, redirect to home
+  // If already authenticated, redirect to portal home immediately
   useEffect(() => {
-    if (isAuthenticated && user) {
-      router.push('/');
+    if (!isLoading && isAuthenticated && user) {
+      window.location.href = '/';
     }
-  }, [isAuthenticated, user, router]);
+  }, [isLoading, isAuthenticated, user]);
 
-  // Load remembered email on mount
+  // Load remembered email on mount or pre-fill with Neil's email
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedEmail = localStorage.getItem('neximet_remembered_email');
       if (savedEmail) {
         setSignInEmail(savedEmail);
+      } else {
+        setSignInEmail('neil@booranmotors.com.au');
+        setSignInPassword('Devs123!!');
       }
     }
   }, []);
@@ -56,92 +45,40 @@ export default function AuthPage() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!signInEmail || !signInPassword) {
+    const email = signInEmail.trim();
+    const password = signInPassword;
+
+    if (!email || !password) {
       setErrorMessage('Please enter both your work email and password.');
       return;
     }
 
-    setLoading(true);
+    setSubmitting(true);
     try {
-      const result = await login({
-        email: signInEmail.trim(),
-        password: signInPassword,
-      });
+      const result = await login({ email, password });
 
       if (result.success) {
         if (rememberMe) {
-          localStorage.setItem('neximet_remembered_email', signInEmail.trim());
+          localStorage.setItem('neximet_remembered_email', email);
         } else {
           localStorage.removeItem('neximet_remembered_email');
         }
-        setSuccessMessage('Authentication successful. Redirecting to reporting portal...');
+        setSuccessMessage('Authentication verified. Redirecting to reporting portal...');
         setTimeout(() => {
-          router.push('/');
-        }, 600);
+          window.location.href = '/';
+        }, 300);
       } else {
         setErrorMessage(result.message || 'Invalid email or password.');
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'An unexpected connection error occurred.');
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
-  // Handle Sign Up submission
-  const handleSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    if (!signUpName.trim()) {
-      setErrorMessage('Please enter your full name.');
-      return;
-    }
-
-    if (!signUpEmail.trim()) {
-      setErrorMessage('Please enter your corporate email address.');
-      return;
-    }
-
-    if (signUpPassword.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
-      return;
-    }
-
-    if (signUpPassword !== signUpConfirmPassword) {
-      setErrorMessage('Passwords do not match. Please re-enter.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const result = await register({
-        name: signUpName.trim(),
-        email: signUpEmail.trim(),
-        password: signUpPassword,
-        dealership: signUpDealership.trim() || 'Booran Motors Group',
-        dealerId: 783,
-      });
-
-      if (result.success) {
-        setSuccessMessage('Enterprise account created successfully! Redirecting...');
-        setTimeout(() => {
-          router.push('/');
-        }, 800);
-      } else {
-        setErrorMessage(result.message || 'Could not complete registration.');
-      }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'An unexpected connection error occurred.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Quick fill Neil's seeded credentials
+  // Quick 1-click helper for Neil's production credentials
   const fillNeilCredentials = () => {
-    setActiveTab('signin');
     setSignInEmail('neil@booranmotors.com.au');
     setSignInPassword('Devs123!!');
     setErrorMessage(null);
@@ -192,14 +129,14 @@ export default function AuthPage() {
       <div
         style={{
           width: '100%',
-          maxWidth: '460px',
-          backgroundColor: 'rgba(30, 41, 59, 0.82)',
+          maxWidth: '430px',
+          backgroundColor: 'rgba(30, 41, 59, 0.85)',
           backdropFilter: 'blur(16px)',
           WebkitBackdropFilter: 'blur(16px)',
           borderRadius: '16px',
           border: '1px solid rgba(255, 255, 255, 0.1)',
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05)',
-          padding: '36px 32px',
+          padding: '38px 32px',
           zIndex: 1,
         }}
       >
@@ -222,12 +159,12 @@ export default function AuthPage() {
               marginBottom: '14px',
             }}
           >
-            <span>🛡 Enterprise Reporting</span>
+            <span>🛡 ENTERPRISE REPORTING</span>
           </div>
 
           <h1
             style={{
-              fontSize: '26px',
+              fontSize: '28px',
               fontWeight: 900,
               letterSpacing: '0.5px',
               margin: '0 0 4px 0',
@@ -246,63 +183,6 @@ export default function AuthPage() {
           >
             Automotive Performance Reporting Portal
           </p>
-        </div>
-
-        {/* Tab Switcher (Sign In vs Sign Up) */}
-        <div
-          style={{
-            display: 'flex',
-            backgroundColor: '#0f172a',
-            padding: '4px',
-            borderRadius: '10px',
-            marginBottom: '24px',
-            border: '1px solid rgba(255, 255, 255, 0.06)',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('signin');
-              setErrorMessage(null);
-            }}
-            style={{
-              flex: 1,
-              padding: '10px 0',
-              fontSize: '13px',
-              fontWeight: 700,
-              color: activeTab === 'signin' ? '#ffffff' : '#94a3b8',
-              backgroundColor: activeTab === 'signin' ? '#2563eb' : 'transparent',
-              border: 'none',
-              borderRadius: '7px',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              boxShadow: activeTab === 'signin' ? '0 2px 8px rgba(37, 99, 235, 0.35)' : 'none',
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('signup');
-              setErrorMessage(null);
-            }}
-            style={{
-              flex: 1,
-              padding: '10px 0',
-              fontSize: '13px',
-              fontWeight: 700,
-              color: activeTab === 'signup' ? '#ffffff' : '#94a3b8',
-              backgroundColor: activeTab === 'signup' ? '#2563eb' : 'transparent',
-              border: 'none',
-              borderRadius: '7px',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              boxShadow: activeTab === 'signup' ? '0 2px 8px rgba(37, 99, 235, 0.35)' : 'none',
-            }}
-          >
-            Sign Up
-          </button>
         </div>
 
         {/* Feedback Alerts */}
@@ -346,369 +226,153 @@ export default function AuthPage() {
           </div>
         )}
 
-        {/* TAB 1: SIGN IN FORM */}
-        {activeTab === 'signin' && (
-          <form onSubmit={handleSignIn}>
-            <div style={{ marginBottom: '16px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#cbd5e1',
-                  marginBottom: '6px',
-                }}
-              >
-                Work Email Address
-              </label>
-              <input
-                type="email"
-                required
-                value={signInEmail}
-                onChange={(e) => setSignInEmail(e.target.value)}
-                placeholder="name@booranmotors.com.au"
-                style={{
-                  width: '100%',
-                  padding: '11px 14px',
-                  fontSize: '13px',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                  transition: 'border 0.2s',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
+        {/* Dedicated Sign In Form */}
+        <form onSubmit={handleSignIn}>
+          <div style={{ marginBottom: '16px' }}>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '12px',
+                fontWeight: 600,
+                color: '#cbd5e1',
+                marginBottom: '6px',
+              }}
+            >
+              Work Email Address
+            </label>
+            <input
+              type="email"
+              required
+              autoFocus
+              value={signInEmail}
+              onChange={(e) => setSignInEmail(e.target.value)}
+              placeholder="neil@booranmotors.com.au"
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                fontSize: '13px',
+                backgroundColor: '#0f172a',
+                border: '1px solid #334155',
+                borderRadius: '8px',
+                color: '#ffffff',
+                outline: 'none',
+                boxSizing: 'border-box',
+              }}
+            />
+          </div>
 
-            <div style={{ marginBottom: '18px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '6px',
-                }}
-              >
-                <label style={{ fontSize: '12px', fontWeight: 600, color: '#cbd5e1' }}>
-                  Password
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowSignInPassword(!showSignInPassword)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#60a5fa',
-                    fontSize: '11px',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  {showSignInPassword ? 'Hide' : 'Show'}
-                </button>
-              </div>
-              <input
-                type={showSignInPassword ? 'text' : 'password'}
-                required
-                value={signInPassword}
-                onChange={(e) => setSignInPassword(e.target.value)}
-                placeholder="••••••••••••"
-                style={{
-                  width: '100%',
-                  padding: '11px 14px',
-                  fontSize: '13px',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                  transition: 'border 0.2s',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
-
+          <div style={{ marginBottom: '18px' }}>
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
                 justifyContent: 'space-between',
-                marginBottom: '22px',
-                fontSize: '12px',
+                alignItems: 'center',
+                marginBottom: '6px',
               }}
             >
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#94a3b8' }}>
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  style={{ accentColor: '#2563eb' }}
-                />
-                Remember email
+              <label style={{ fontSize: '12px', fontWeight: 600, color: '#cbd5e1' }}>
+                Password
               </label>
-
               <button
                 type="button"
-                onClick={fillNeilCredentials}
+                onClick={() => setShowPassword(!showPassword)}
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#38bdf8',
+                  color: '#60a5fa',
                   fontSize: '11px',
                   cursor: 'pointer',
                   padding: 0,
-                  textDecoration: 'underline',
                 }}
-                title="Populate Neil Heveren's production credentials"
               >
-                Fill Neil&apos;s Login
+                {showPassword ? 'Hide' : 'Show'}
               </button>
             </div>
-
-            <button
-              type="submit"
-              disabled={loading}
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              value={signInPassword}
+              onChange={(e) => setSignInPassword(e.target.value)}
+              placeholder="••••••••••••"
               style={{
                 width: '100%',
-                padding: '12px',
-                backgroundColor: loading ? '#1d4ed8' : '#2563eb',
-                color: '#ffffff',
-                border: 'none',
+                padding: '11px 14px',
+                fontSize: '13px',
+                backgroundColor: '#0f172a',
+                border: '1px solid #334155',
                 borderRadius: '8px',
-                fontSize: '14px',
-                fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                transition: 'background 0.2s, transform 0.1s',
-                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
+                color: '#ffffff',
+                outline: 'none',
+                boxSizing: 'border-box',
               }}
-            >
-              {loading ? (
-                <>
-                  <span className="spinner" style={{ width: '16px', height: '16px' }} />
-                  <span>Verifying Credentials...</span>
-                </>
-              ) : (
-                <span>Sign In to Neximet</span>
-              )}
-            </button>
-          </form>
-        )}
+            />
+          </div>
 
-        {/* TAB 2: SIGN UP FORM */}
-        {activeTab === 'signup' && (
-          <form onSubmit={handleSignUp}>
-            <div style={{ marginBottom: '14px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#cbd5e1',
-                  marginBottom: '6px',
-                }}
-              >
-                Full Name
-              </label>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '24px',
+              fontSize: '12px',
+            }}
+          >
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#94a3b8' }}>
               <input
-                type="text"
-                required
-                value={signUpName}
-                onChange={(e) => setSignUpName(e.target.value)}
-                placeholder="e.g. Neil Heveren"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  fontSize: '13px',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                style={{ accentColor: '#2563eb' }}
               />
-            </div>
-
-            <div style={{ marginBottom: '14px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#cbd5e1',
-                  marginBottom: '6px',
-                }}
-              >
-                Dealership / Branch
-              </label>
-              <input
-                type="text"
-                value={signUpDealership}
-                onChange={(e) => setSignUpDealership(e.target.value)}
-                placeholder="e.g. Booran Cheltenham Group"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  fontSize: '13px',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
-
-            <div style={{ marginBottom: '14px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#cbd5e1',
-                  marginBottom: '6px',
-                }}
-              >
-                Corporate Email Address
-              </label>
-              <input
-                type="email"
-                required
-                value={signUpEmail}
-                onChange={(e) => setSignUpEmail(e.target.value)}
-                placeholder="name@booranmotors.com.au"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  fontSize: '13px',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
-
-            <div style={{ marginBottom: '14px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '6px',
-                }}
-              >
-                <label style={{ fontSize: '12px', fontWeight: 600, color: '#cbd5e1' }}>
-                  Create Password (min 6 characters)
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowSignUpPassword(!showSignUpPassword)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#60a5fa',
-                    fontSize: '11px',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  {showSignUpPassword ? 'Hide' : 'Show'}
-                </button>
-              </div>
-              <input
-                type={showSignUpPassword ? 'text' : 'password'}
-                required
-                value={signUpPassword}
-                onChange={(e) => setSignUpPassword(e.target.value)}
-                placeholder="••••••••••••"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  fontSize: '13px',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
-
-            <div style={{ marginBottom: '22px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#cbd5e1',
-                  marginBottom: '6px',
-                }}
-              >
-                Confirm Password
-              </label>
-              <input
-                type={showSignUpPassword ? 'text' : 'password'}
-                required
-                value={signUpConfirmPassword}
-                onChange={(e) => setSignUpConfirmPassword(e.target.value)}
-                placeholder="••••••••••••"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  fontSize: '13px',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#ffffff',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
+              Remember email
+            </label>
 
             <button
-              type="submit"
-              disabled={loading}
+              type="button"
+              onClick={fillNeilCredentials}
               style={{
-                width: '100%',
-                padding: '12px',
-                backgroundColor: loading ? '#1d4ed8' : '#2563eb',
-                color: '#ffffff',
+                background: 'none',
                 border: 'none',
-                borderRadius: '8px',
-                fontSize: '14px',
-                fontWeight: 700,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                transition: 'background 0.2s',
-                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
+                color: '#38bdf8',
+                fontSize: '11px',
+                cursor: 'pointer',
+                padding: 0,
+                textDecoration: 'underline',
               }}
+              title="Populate Neil Heveren's production credentials"
             >
-              {loading ? (
-                <>
-                  <span className="spinner" style={{ width: '16px', height: '16px' }} />
-                  <span>Registering Account in Database...</span>
-                </>
-              ) : (
-                <span>Complete Registration</span>
-              )}
+              Fill Neil&apos;s Login
             </button>
-          </form>
-        )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            style={{
+              width: '100%',
+              padding: '12px',
+              backgroundColor: submitting ? '#1d4ed8' : '#2563eb',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontSize: '14px',
+              fontWeight: 700,
+              cursor: submitting ? 'not-allowed' : 'pointer',
+              transition: 'background 0.2s',
+              boxShadow: '0 4px 14px rgba(37, 99, 235, 0.4)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+            }}
+          >
+            {submitting ? (
+              <span>Verifying Credentials...</span>
+            ) : (
+              <span>Sign In to Neximet</span>
+            )}
+          </button>
+        </form>
 
         {/* Security / Production Footer Badge */}
         <div

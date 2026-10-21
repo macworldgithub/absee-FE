@@ -11,6 +11,10 @@ export default function Navbar() {
   const { dealerId, setDealerId, dealers } = useDealer();
   const { user, logout, isAuthenticated } = useAuth();
 
+  if (pathname === '/auth' || pathname === '/login' || pathname === '/signup') {
+    return null;
+  }
+
   return (
     <header className="site-header">
       <div className="header-left">
