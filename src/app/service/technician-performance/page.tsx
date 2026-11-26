@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 interface TechRow {
   c: Array<{ v?: any; f?: string; p?: any }>;
@@ -54,7 +55,7 @@ export default function TechnicianPerformancePage() {
   }, [searchTerm]);
 
   useEffect(() => {
-    fetch('http://localhost:3001/api/reports/periods')
+    fetch(`${API_BASE_URL}/reports/periods`)
       .then((r) => r.json())
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setPeriods(list);
@@ -72,7 +73,7 @@ export default function TechnicianPerformancePage() {
         if (excludeInactive) params.set('excludeInactive', 'true');
         if (selectedSaleType !== 'All Sale Types') params.set('saleType', selectedSaleType);
         if (debouncedSearch) params.set('search', debouncedSearch);
-        const res = await fetch(`http://localhost:3001/api/reports/technician-performance?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/technician-performance?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

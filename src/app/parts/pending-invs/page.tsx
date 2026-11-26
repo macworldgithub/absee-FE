@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function PartsPendingInvoicesPage() {
   const { dealerId, dealerName } = useDealer();
@@ -23,7 +24,7 @@ export default function PartsPendingInvoicesPage() {
       try {
         const params = new URLSearchParams({ dealerId: String(dealerId) });
         if (debouncedSearch) params.set('search', debouncedSearch);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-pending?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/parts-pending?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

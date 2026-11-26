@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import PieChart3D, { PieSliceData } from '@/components/PieChart3D';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function DeptLabourPage() {
   const { dealerId, dealerName } = useDealer();
@@ -22,7 +23,7 @@ export default function DeptLabourPage() {
   }, [searchTerm]);
 
   useEffect(() => {
-    fetch('http://localhost:3001/api/reports/periods')
+    fetch(`${API_BASE_URL}/reports/periods`)
       .then((r) => r.json())
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setPeriods(list);
@@ -37,7 +38,7 @@ export default function DeptLabourPage() {
         const params = new URLSearchParams({ dealerId: String(dealerId) });
         if (selectedPeriod) params.set('period', selectedPeriod);
         if (debouncedSearch) params.set('search', debouncedSearch);
-        const res = await fetch(`http://localhost:3001/api/reports/dept-labour?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/dept-labour?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

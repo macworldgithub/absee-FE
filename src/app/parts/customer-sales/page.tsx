@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function PartsCustomerSalesPage() {
   const { dealerId, dealerName } = useDealer();
@@ -27,7 +28,7 @@ export default function PartsCustomerSalesPage() {
         const params = new URLSearchParams({ dealerId: String(dealerId), month: selectedMonth });
         if (selectedMake !== 'All') params.set('make', selectedMake);
         if (debouncedSearch) params.set('search', debouncedSearch);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-customer-sales?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/parts-customer-sales?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

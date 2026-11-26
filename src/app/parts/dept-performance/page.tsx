@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function PartsDeptPerformancePage() {
   const { dealerId, dealerName } = useDealer();
@@ -35,7 +36,7 @@ export default function PartsDeptPerformancePage() {
         if (selectedMake !== 'All') params.set('make', selectedMake);
         if (!includeToday) params.set('includeToday', 'false');
         if (debouncedSearch) params.set('search', debouncedSearch);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-dept-performance?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/parts-dept-performance?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export interface OpenRoItem {
   dealer: string;
@@ -171,7 +172,7 @@ export default function OpenRoDataTable({ data, filterOptions, filters: controll
     const wtyDeptStr = edit.wtyDept ? 'YES' : 'NO';
 
     try {
-      const res = await fetch(`http://localhost:3001/api/reports/open-ro/${encodeURIComponent(roNo)}`, {
+      const res = await fetch(`${API_BASE_URL}/reports/open-ro/${encodeURIComponent(roNo)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

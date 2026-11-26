@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import InvoiceDataTable from '@/components/InvoiceDataTable';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function AdvisorReportsPage() {
   const { dealerId, dealerName } = useDealer();
@@ -33,7 +34,7 @@ export default function AdvisorReportsPage() {
   }, [searchTerm]);
 
   useEffect(() => {
-    fetch('http://localhost:3001/api/reports/periods')
+    fetch(`${API_BASE_URL}/reports/periods`)
       .then((r) => r.json())
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setPeriods(list);
@@ -53,7 +54,7 @@ export default function AdvisorReportsPage() {
       if (!includeToday) params.set('includeToday', 'false');
       if (debouncedSearch) params.set('search', debouncedSearch);
 
-      const res = await fetch(`http://localhost:3001/api/reports/advisor-reports?${params.toString()}`);
+      const res = await fetch(`${API_BASE_URL}/reports/advisor-reports?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
       const json = await res.json();
       setData(json);
@@ -115,7 +116,7 @@ export default function AdvisorReportsPage() {
     try {
       setSavingTarget(true);
       const periodLabel = data?.resolvedPeriod || String(data?.period || '').replace(/^Current Report:\s*/i, '').trim() || undefined;
-      const res = await fetch('http://localhost:3001/api/reports/targets', {
+      const res = await fetch(`${API_BASE_URL}/reports/targets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

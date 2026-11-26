@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import PieChart3D, { PieSliceData } from '@/components/PieChart3D';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function OpenWtyPage() {
   const { dealerId, dealerName } = useDealer();
@@ -16,7 +17,7 @@ export default function OpenWtyPage() {
   const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
-    fetch('http://localhost:3001/api/reports/periods')
+    fetch(`${API_BASE_URL}/reports/periods`)
       .then((r) => r.json())
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setPeriods(list);
@@ -31,7 +32,7 @@ export default function OpenWtyPage() {
         if (selectedPeriod) params.set('period', selectedPeriod);
         if (selectedMake !== 'Filter Makes') params.set('make', selectedMake);
         if (selectedCat !== 'Filter Categories') params.set('category', selectedCat);
-        const res = await fetch(`http://localhost:3001/api/reports/open-wty?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/open-wty?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

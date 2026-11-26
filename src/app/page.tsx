@@ -1,29 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 
 export default function HomePage() {
-  const [dealers, setDealers] = useState<any[]>([]);
-  const [apiStatus, setApiStatus] = useState<string>('Checking...');
-
-  useEffect(() => {
-    async function checkApi() {
-      try {
-        const res = await fetch('http://localhost:3001/api/dealers');
-        if (res.ok) {
-          const list = await res.json();
-          setDealers(list);
-          setApiStatus('Operational');
-        } else {
-          setApiStatus('Service Interrupted');
-        }
-      } catch (e) {
-        setApiStatus('Connecting...');
-      }
-    }
-    checkApi();
-  }, []);
 
   const reports = [
     {
@@ -92,18 +72,6 @@ export default function HomePage() {
             <p style={{ opacity: 0.9, fontSize: '14px', maxWidth: '650px', lineHeight: '1.5' }}>
               Centralized performance reporting, analytics, and departmental tracking across Service, Parts, and Dealership Operations.
             </p>
-          </div>
-
-          <div style={{ background: 'rgba(0,0,0,0.2)', padding: '16px 20px', borderRadius: '8px', minWidth: '210px' }}>
-            <div style={{ fontSize: '11px', textTransform: 'uppercase', opacity: 0.8, fontWeight: 700 }}>System Status</div>
-            <div style={{ fontSize: '14px', fontWeight: 700, color: '#a7f3d0', marginTop: '4px' }}>
-              ● {apiStatus}
-            </div>
-            {dealers.length > 0 && (
-              <div style={{ fontSize: '11px', opacity: 0.85, marginTop: '6px' }}>
-                {dealers.length} Dealerships Connected
-              </div>
-            )}
           </div>
         </div>
       </div>

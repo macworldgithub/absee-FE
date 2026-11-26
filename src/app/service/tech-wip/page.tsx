@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import ComboChart from '@/components/ComboChart';
 import WipTable from '@/components/WipTable';
 import { useDealer } from '@/context/DealerContext';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function TechWipPage() {
   const { dealerId, dealerName } = useDealer();
@@ -21,7 +22,7 @@ export default function TechWipPage() {
   }, [searchTerm]);
 
   useEffect(() => {
-    fetch('http://localhost:3001/api/reports/periods')
+    fetch(`${API_BASE_URL}/reports/periods`)
       .then((r) => r.json())
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setPeriods(list);
@@ -35,7 +36,7 @@ export default function TechWipPage() {
         const params = new URLSearchParams({ dealerId: String(dealerId) });
         if (period) params.set('period', period);
         if (debouncedSearch) params.set('search', debouncedSearch);
-        const res = await fetch(`http://localhost:3001/api/reports/tech-wip?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/tech-wip?${params.toString()}`);
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
         const json = await res.json();
         setData(json);
@@ -85,7 +86,7 @@ export default function TechWipPage() {
 
       {error && (
         <div style={{ padding: '20px', background: '#fdeeee', border: '1px solid #e74c3c', borderRadius: '6px', color: '#c0392b', textAlign: 'center', margin: '20px 0' }}>
-          ⚠️ Could not connect to API server: {error}. Please ensure the NestJS backend is running on port 3001.
+          ⚠️ Could not connect to API server: {error}. Please check your backend API configuration.
         </div>
       )}
 

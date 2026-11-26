@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import PieChart3D, { PieSliceData } from '@/components/PieChart3D';
 import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function NonProdPage() {
   const { dealerId, dealerName } = useDealer();
@@ -22,7 +23,7 @@ export default function NonProdPage() {
   const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
-    fetch('http://localhost:3001/api/reports/periods')
+    fetch(`${API_BASE_URL}/reports/periods`)
       .then((r) => r.json())
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setPeriods(list);
@@ -35,7 +36,7 @@ export default function NonProdPage() {
       try {
         setLoading(true);
         const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
-        const res = await fetch(`http://localhost:3001/api/reports/non-prod?dealerId=${dealerId}${pq}`);
+        const res = await fetch(`${API_BASE_URL}/reports/non-prod?dealerId=${dealerId}${pq}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

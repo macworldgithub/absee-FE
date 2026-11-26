@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { API_BASE_URL } from '@/lib/api';
 
 export interface AuthUser {
   id: string;
@@ -20,12 +21,7 @@ interface AuthContextType {
   logout: () => void;
 }
 
-const getApiBase = () => {
-  if (typeof window !== 'undefined') {
-    return '/api';
-  }
-  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-};
+const getApiBase = () => API_BASE_URL;
 
 const AuthContext = createContext<AuthContextType>({
   user: null,

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import OpenRoDataTable from '@/components/OpenRoDataTable';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function OpenRoPage() {
   const { dealerId, dealerName } = useDealer();
@@ -33,7 +34,7 @@ export default function OpenRoPage() {
   }, [colFilters.search]);
 
   useEffect(() => {
-    fetch('http://localhost:3001/api/reports/periods')
+    fetch(`${API_BASE_URL}/reports/periods`)
       .then((r) => r.json())
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) setPeriods(list);
@@ -59,7 +60,7 @@ export default function OpenRoPage() {
         if (colFilters.partBo) params.set('partBo', colFilters.partBo);
         if (debouncedSearch) params.set('search', debouncedSearch);
 
-        const res = await fetch(`http://localhost:3001/api/reports/open-ro?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/open-ro?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {

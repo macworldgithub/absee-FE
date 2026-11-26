@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function PartsInventoryAnalysisPage() {
   const { dealerId } = useDealer();
@@ -32,7 +33,7 @@ export default function PartsInventoryAnalysisPage() {
         if (selectedPeriod !== 'All') params.set('agePeriod', selectedPeriod);
         if (!incNegQoh) params.set('incNegQoh', 'false');
         if (debouncedSearch) params.set('search', debouncedSearch);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-inventory?${params.toString()}`);
+        const res = await fetch(`${API_BASE_URL}/reports/parts-inventory?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
