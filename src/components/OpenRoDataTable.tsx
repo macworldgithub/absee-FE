@@ -108,9 +108,32 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
     });
   };
 
-  const handleSaveNotes = (roNo: string) => {
+  const handleSaveNotes = async (roNo: string) => {
     const edit = editingState[roNo];
     if (!edit) return;
+    const targetItem = items.find((i) => i.ro_no === roNo);
+    const dealerId = targetItem?.dealer_id || 783;
+    const wtyDeptStr = edit.wtyDept ? 'YES' : 'NO';
+
+    try {
+      const res = await fetch(`http://localhost:3001/api/reports/open-ro/${encodeURIComponent(roNo)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dealerId,
+          expected_close_date: edit.expectedClose,
+          category: edit.category,
+          wty_dept: wtyDeptStr,
+          advisor_notes: edit.notes,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      console.error('Failed to persist Open RO note:', err);
+      setToastMessage(`⚠️ Failed to save RO #${roNo} to database`);
+      setTimeout(() => setToastMessage(null), 3500);
+      return;
+    }
 
     setItems((prev) =>
       prev.map((item) => {
@@ -119,7 +142,7 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
             ...item,
             expected_close_date: edit.expectedClose,
             category: edit.category,
-            wty_dept: edit.wtyDept ? 'YES' : 'NO',
+            wty_dept: wtyDeptStr,
             advisor_notes: edit.notes,
             date_updated: new Date().toISOString(),
             last_update: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' }),
@@ -129,7 +152,7 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
       })
     );
 
-    setToastMessage(`✓ RO #${roNo} notes & expected date updated successfully`);
+    setToastMessage(`✓ RO #${roNo} notes & expected date saved to MongoDB`);
     setTimeout(() => setToastMessage(null), 3000);
   };
 

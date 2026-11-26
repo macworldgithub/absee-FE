@@ -41,84 +41,139 @@ export default function PieChart3D({
   // Starting orientation: CLEANING starts at -0.15 rad (-27°)
   let currentAngle = -Math.PI * 0.15;
 
-  const slices = data.map((d) => {
+  const buildFullEllipse = (rxVal: number, ryVal: number) =>
+    `M ${(cx - rxVal).toFixed(2)} ${cy.toFixed(2)} A ${rxVal.toFixed(2)} ${ryVal.toFixed(2)} 0 1 1 ${(cx + rxVal).toFixed(2)} ${cy.toFixed(2)} A ${rxVal.toFixed(2)} ${ryVal.toFixed(2)} 0 1 1 ${(cx - rxVal).toFixed(2)} ${cy.toFixed(2)}`;
+
+  const slices = total <= 0 ? [] : data.map((d) => {
+    const isFullCircle = data.length === 1 || d.value / total >= 0.9999;
     const sliceAngle = (d.value / total) * 2 * Math.PI;
     const startAngle = currentAngle;
     const endAngle = currentAngle + sliceAngle;
     currentAngle = endAngle;
 
     const midAngle = (startAngle + endAngle) / 2;
-    const x1 = cx + rx * Math.cos(startAngle);
-    const y1 = cy + ry * Math.sin(startAngle);
-    const x2 = cx + rx * Math.cos(endAngle);
-    const y2 = cy + ry * Math.sin(endAngle);
-    const largeArc = sliceAngle > Math.PI ? 1 : 0;
-
-    // Top surface path
-    const topPath = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rx} ${ry} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
-
-    // Outer Aura Ribbon (Halo) matching Google Charts 3D hover highlight
     const haloPaddingX = 11;
     const haloPaddingY = 6;
-    const hx1_out = cx + (rx + haloPaddingX) * Math.cos(startAngle);
-    const hy1_out = cy + (ry + haloPaddingY) * Math.sin(startAngle);
-    const hx2_out = cx + (rx + haloPaddingX) * Math.cos(endAngle);
-    const hy2_out = cy + (ry + haloPaddingY) * Math.sin(endAngle);
-
-    // Halo surface: crescent ribbon hugging the curved rim
-    const haloTopPath = `M ${x1.toFixed(2)} ${y1.toFixed(2)} L ${hx1_out.toFixed(2)} ${hy1_out.toFixed(2)} A ${(rx + haloPaddingX).toFixed(2)} ${(ry + haloPaddingY).toFixed(2)} 0 ${largeArc} 1 ${hx2_out.toFixed(2)} ${hy2_out.toFixed(2)} L ${x2.toFixed(2)} ${y2.toFixed(2)} A ${rx} ${ry} 0 ${largeArc} 0 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
-
-    // Outer edge stroke path for clean glow outline
-    const haloArcOutline = `M ${hx1_out.toFixed(2)} ${hy1_out.toFixed(2)} A ${(rx + haloPaddingX).toFixed(2)} ${(ry + haloPaddingY).toFixed(2)} 0 ${largeArc} 1 ${hx2_out.toFixed(2)} ${hy2_out.toFixed(2)}`;
-
-    // 3D Cylinder Side Rim
     const steps = 24;
-    const rimPointsTop: { x: number; y: number }[] = [];
-    const rimPointsBottom: { x: number; y: number }[] = [];
 
-    for (let i = 0; i <= steps; i++) {
-      const a = startAngle + (i / steps) * sliceAngle;
-      const x = cx + rx * Math.cos(a);
-      const y = cy + ry * Math.sin(a);
-      rimPointsTop.push({ x, y });
-      rimPointsBottom.push({ x, y: y + depth });
-    }
+    let topPath: string;
+    let haloTopPath: string;
+    let haloArcOutline: string;
+    let rimPath: string;
+    let haloRimPath: string;
+    let lx: number;
+    let ly: number;
+    let hoverDx: number;
+    let hoverDy: number;
 
-    let rimPath = `M ${rimPointsTop[0].x.toFixed(2)} ${rimPointsTop[0].y.toFixed(2)} `;
-    for (let i = 1; i <= steps; i++) {
-      rimPath += `L ${rimPointsTop[i].x.toFixed(2)} ${rimPointsTop[i].y.toFixed(2)} `;
-    }
-    rimPath += `L ${rimPointsBottom[steps].x.toFixed(2)} ${rimPointsBottom[steps].y.toFixed(2)} `;
-    for (let i = steps - 1; i >= 0; i--) {
-      rimPath += `L ${rimPointsBottom[i].x.toFixed(2)} ${rimPointsBottom[i].y.toFixed(2)} `;
-    }
-    rimPath += 'Z';
+    if (isFullCircle) {
+      topPath = `${buildFullEllipse(rx, ry)} Z`;
+      haloTopPath = `${buildFullEllipse(rx + haloPaddingX, ry + haloPaddingY)} Z`;
+      haloArcOutline = `${buildFullEllipse(rx + haloPaddingX, ry + haloPaddingY)} Z`;
 
-    // 3D Rim Side Aura on hover
-    let haloRimPath = `M ${hx1_out.toFixed(2)} ${hy1_out.toFixed(2)} `;
-    for (let i = 1; i <= steps; i++) {
-      const a = startAngle + (i / steps) * sliceAngle;
-      const hx = cx + (rx + haloPaddingX) * Math.cos(a);
-      const hy = cy + (ry + haloPaddingY) * Math.sin(a);
-      haloRimPath += `L ${hx.toFixed(2)} ${hy.toFixed(2)} `;
-    }
-    for (let i = steps; i >= 0; i--) {
-      const a = startAngle + (i / steps) * sliceAngle;
-      const hx = cx + (rx + haloPaddingX) * Math.cos(a);
-      const hy = cy + (ry + haloPaddingY) * Math.sin(a) + depth;
-      haloRimPath += `L ${hx.toFixed(2)} ${hy.toFixed(2)} `;
-    }
-    haloRimPath += 'Z';
+      const rimPtsTop: { x: number; y: number }[] = [];
+      const rimPtsBot: { x: number; y: number }[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI;
+        const x = cx + rx * Math.cos(a);
+        const y = cy + ry * Math.sin(a);
+        rimPtsTop.push({ x, y });
+        rimPtsBot.push({ x, y: y + depth });
+      }
+      rimPath = `M ${rimPtsTop[0].x.toFixed(2)} ${rimPtsTop[0].y.toFixed(2)} `;
+      for (let i = 1; i <= steps; i++) {
+        rimPath += `L ${rimPtsTop[i].x.toFixed(2)} ${rimPtsTop[i].y.toFixed(2)} `;
+      }
+      for (let i = steps; i >= 0; i--) {
+        rimPath += `L ${rimPtsBot[i].x.toFixed(2)} ${rimPtsBot[i].y.toFixed(2)} `;
+      }
+      rimPath += 'Z';
 
-    // Direct slice label placement
-    const labelRadius = 0.65;
-    const lx = cx + rx * labelRadius * Math.cos(midAngle);
-    const ly = cy + ry * labelRadius * Math.sin(midAngle);
+      haloRimPath = `M ${(cx + rx + haloPaddingX).toFixed(2)} ${cy.toFixed(2)} `;
+      for (let i = 1; i <= steps; i++) {
+        const a = (i / steps) * Math.PI;
+        haloRimPath += `L ${(cx + (rx + haloPaddingX) * Math.cos(a)).toFixed(2)} ${(cy + (ry + haloPaddingY) * Math.sin(a)).toFixed(2)} `;
+      }
+      for (let i = steps; i >= 0; i--) {
+        const a = (i / steps) * Math.PI;
+        haloRimPath += `L ${(cx + (rx + haloPaddingX) * Math.cos(a)).toFixed(2)} ${(cy + (ry + haloPaddingY) * Math.sin(a) + depth).toFixed(2)} `;
+      }
+      haloRimPath += 'Z';
 
-    // Pop-out radial vector on hover
-    const hoverDistance = 14;
-    const hoverDx = hoverDistance * Math.cos(midAngle);
-    const hoverDy = hoverDistance * (ry / rx) * Math.sin(midAngle);
+      lx = cx;
+      ly = cy;
+      hoverDx = 0;
+      hoverDy = -4;
+    } else {
+      const x1 = cx + rx * Math.cos(startAngle);
+      const y1 = cy + ry * Math.sin(startAngle);
+      const x2 = cx + rx * Math.cos(endAngle);
+      const y2 = cy + ry * Math.sin(endAngle);
+      const largeArc = sliceAngle > Math.PI ? 1 : 0;
+
+      // Top surface path
+      topPath = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rx} ${ry} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+
+      // Outer Aura Ribbon (Halo) matching Google Charts 3D hover highlight
+      const hx1_out = cx + (rx + haloPaddingX) * Math.cos(startAngle);
+      const hy1_out = cy + (ry + haloPaddingY) * Math.sin(startAngle);
+      const hx2_out = cx + (rx + haloPaddingX) * Math.cos(endAngle);
+      const hy2_out = cy + (ry + haloPaddingY) * Math.sin(endAngle);
+
+      // Halo surface: crescent ribbon hugging the curved rim
+      haloTopPath = `M ${x1.toFixed(2)} ${y1.toFixed(2)} L ${hx1_out.toFixed(2)} ${hy1_out.toFixed(2)} A ${(rx + haloPaddingX).toFixed(2)} ${(ry + haloPaddingY).toFixed(2)} 0 ${largeArc} 1 ${hx2_out.toFixed(2)} ${hy2_out.toFixed(2)} L ${x2.toFixed(2)} ${y2.toFixed(2)} A ${rx} ${ry} 0 ${largeArc} 0 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+
+      // Outer edge stroke path for clean glow outline
+      haloArcOutline = `M ${hx1_out.toFixed(2)} ${hy1_out.toFixed(2)} A ${(rx + haloPaddingX).toFixed(2)} ${(ry + haloPaddingY).toFixed(2)} 0 ${largeArc} 1 ${hx2_out.toFixed(2)} ${hy2_out.toFixed(2)}`;
+
+      // 3D Cylinder Side Rim
+      const rimPointsTop: { x: number; y: number }[] = [];
+      const rimPointsBottom: { x: number; y: number }[] = [];
+
+      for (let i = 0; i <= steps; i++) {
+        const a = startAngle + (i / steps) * sliceAngle;
+        const x = cx + rx * Math.cos(a);
+        const y = cy + ry * Math.sin(a);
+        rimPointsTop.push({ x, y });
+        rimPointsBottom.push({ x, y: y + depth });
+      }
+
+      rimPath = `M ${rimPointsTop[0].x.toFixed(2)} ${rimPointsTop[0].y.toFixed(2)} `;
+      for (let i = 1; i <= steps; i++) {
+        rimPath += `L ${rimPointsTop[i].x.toFixed(2)} ${rimPointsTop[i].y.toFixed(2)} `;
+      }
+      rimPath += `L ${rimPointsBottom[steps].x.toFixed(2)} ${rimPointsBottom[steps].y.toFixed(2)} `;
+      for (let i = steps - 1; i >= 0; i--) {
+        rimPath += `L ${rimPointsBottom[i].x.toFixed(2)} ${rimPointsBottom[i].y.toFixed(2)} `;
+      }
+      rimPath += 'Z';
+
+      // 3D Rim Side Aura on hover
+      haloRimPath = `M ${hx1_out.toFixed(2)} ${hy1_out.toFixed(2)} `;
+      for (let i = 1; i <= steps; i++) {
+        const a = startAngle + (i / steps) * sliceAngle;
+        const hx = cx + (rx + haloPaddingX) * Math.cos(a);
+        const hy = cy + (ry + haloPaddingY) * Math.sin(a);
+        haloRimPath += `L ${hx.toFixed(2)} ${hy.toFixed(2)} `;
+      }
+      for (let i = steps; i >= 0; i--) {
+        const a = startAngle + (i / steps) * sliceAngle;
+        const hx = cx + (rx + haloPaddingX) * Math.cos(a);
+        const hy = cy + (ry + haloPaddingY) * Math.sin(a) + depth;
+        haloRimPath += `L ${hx.toFixed(2)} ${hy.toFixed(2)} `;
+      }
+      haloRimPath += 'Z';
+
+      // Direct slice label placement
+      const labelRadius = 0.65;
+      lx = cx + rx * labelRadius * Math.cos(midAngle);
+      ly = cy + ry * labelRadius * Math.sin(midAngle);
+
+      // Pop-out radial vector on hover
+      const hoverDistance = 14;
+      hoverDx = hoverDistance * Math.cos(midAngle);
+      hoverDy = hoverDistance * (ry / rx) * Math.sin(midAngle);
+    }
 
     const pctNumber = (d.value / total) * 100;
     const showLabel = pctNumber >= 8.0;

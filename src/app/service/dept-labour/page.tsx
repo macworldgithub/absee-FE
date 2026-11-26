@@ -9,15 +9,26 @@ export default function DeptLabourPage() {
   const { dealerId, dealerName } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedPeriod, setSelectedPeriod] = useState('Oct 2026');
+  const [selectedPeriod, setSelectedPeriod] = useState('');
+  const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
   const [searchTerm, setSearchTerm] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+
+  useEffect(() => {
+    fetch('http://localhost:3001/api/reports/periods')
+      .then((r) => r.json())
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPeriods(list);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/dept-labour?dealerId=${dealerId}&period=${encodeURIComponent(selectedPeriod)}`);
+        const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
+        const res = await fetch(`http://localhost:3001/api/reports/dept-labour?dealerId=${dealerId}${pq}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -37,36 +48,27 @@ export default function DeptLabourPage() {
   // Dynamic 3D Pie Chart: Sales Mix %
   const salesMixPieData: PieSliceData[] = useMemo(() => {
     if (!data?.salesMix) return [];
-    const custSold = catTable[0]?.invSoldAmt || 315361.85;
-    const intSold = catTable[1]?.invSoldAmt || 182694.71;
-    const wtySold = catTable[2]?.invSoldAmt || 80785.44;
+    const palette: Record<string, { color: string; darkColor: string }> = {
+      Customer: { color: '#3366cc', darkColor: '#24478f' },
+      Internal: { color: '#dc3912', darkColor: '#9e290d' },
+      Warranty: { color: '#109618', darkColor: '#0b6610' },
+    };
 
-    return [
-      {
-        name: 'Customer',
-        value: data.salesMix[0]?.percent || 54.5,
-        formatted: `$${custSold.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
-        percentage: `${data.salesMix[0]?.percent || 54.5}%`,
-        color: '#3366cc',
-        darkColor: '#24478f',
-      },
-      {
-        name: 'Internal',
-        value: data.salesMix[1]?.percent || 31.6,
-        formatted: `$${intSold.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
-        percentage: `${data.salesMix[1]?.percent || 31.6}%`,
-        color: '#dc3912',
-        darkColor: '#9e290d',
-      },
-      {
-        name: 'Warranty',
-        value: data.salesMix[2]?.percent || 14.0,
-        formatted: `$${wtySold.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
-        percentage: `${data.salesMix[2]?.percent || 14.0}%`,
-        color: '#109618',
-        darkColor: '#0b6610',
-      },
-    ];
+    return (data.salesMix as any[]).map((mixItem: any, idx: number) => {
+      const catName = mixItem?.category || ['Customer', 'Internal', 'Warranty'][idx] || `Category ${idx + 1}`;
+      const catRow = catTable.find((c: any) => c.category === catName) || catTable[idx];
+      const soldAmt = catRow?.invSoldAmt ?? 0;
+      const pctVal = mixItem?.percent ?? 0;
+      const colors = palette[catName] || { color: mixItem?.color || '#3366cc', darkColor: '#24478f' };
+      return {
+        name: catName,
+        value: soldAmt > 0 ? soldAmt : pctVal,
+        formatted: `$${soldAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        percentage: `${pctVal}%`,
+        color: colors.color,
+        darkColor: colors.darkColor,
+      };
+    });
   }, [data, catTable]);
 
   // Dynamic 3D Pie Chart: Lost Labour Gross
@@ -150,9 +152,10 @@ export default function DeptLabourPage() {
             onChange={(e) => setSelectedPeriod(e.target.value)}
             style={{ fontWeight: 600, padding: '5px 12px' }}
           >
-            <option value="Oct 2026">Current Report: Oct 2026</option>
-            <option value="Sep 2026">Sep 2026</option>
-            <option value="Aug 2026">Aug 2026</option>
+            <option value="">Latest Synced Report</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
           </select>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#2b6cb0', backgroundColor: '#ebf8ff', padding: '4px 10px', borderRadius: '4px', border: '1px solid #bee3f8' }}>
             📍 {dealerName}
@@ -189,70 +192,66 @@ export default function DeptLabourPage() {
                   <span style={{ width: '12px', height: '12px', background: '#3366cc', borderRadius: '2px' }} /> Eff Lab Rate $
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <span style={{ width: '12px', height: '12px', background: '#dc3912', borderRadius: '2px' }} /> Sell Lab Rate $
+                  <span style={{ width: '12px', height: '12px', background: '#dc3912', borderRadius: '2px' }} /> Lab Rcvy Rate $
                 </span>
               </div>
 
-              {/* SVG Clustered Column Chart $120 to $180 */}
+              {/* SVG Clustered Column Chart */}
               <div style={{ width: '100%', height: '230px' }}>
-                <svg width="100%" height="100%" viewBox="0 0 380 210" style={{ overflow: 'visible' }}>
-                  {/* Grid lines $120 to $180 in increments of 10 */}
-                  {[120, 130, 140, 150, 160, 170, 180].map((v) => {
-                    const y = 20 + 150 - ((v - 120) / 60) * 150;
-                    return (
-                      <g key={v}>
-                        <line x1="45" y1={y} x2="370" y2={y} stroke="#edf2f7" strokeWidth="1" />
-                        <text x="38" y={y + 3} textAnchor="end" fontSize="9.5" fill="#718096" fontWeight="500">
-                          ${v}
-                        </text>
-                      </g>
-                    );
-                  })}
+                {(() => {
+                  const rates = (data?.ratesComparison || []).length > 0
+                    ? data.ratesComparison
+                    : [
+                        { category: 'Customer', effRate: 170.37, sellRate: 170.68 },
+                        { category: 'Internal', effRate: 124.26, sellRate: 125.00 },
+                        { category: 'Warranty', effRate: 165.56, sellRate: 146.32 },
+                        { category: 'Total', effRate: 170.58, sellRate: 151.95 },
+                      ];
+                  const maxVal = Math.max(180, ...rates.map((r: any) => Math.max(r.effRate || 0, r.sellRate || 0)));
+                  const minVal = Math.min(100, ...rates.map((r: any) => Math.min(r.effRate || 100, r.sellRate || 100)));
+                  const yMin = Math.floor(minVal / 20) * 20;
+                  const yMax = Math.ceil(maxVal / 20) * 20;
+                  const ticks = Array.from({ length: 6 }, (_, i) => Math.round(yMin + ((yMax - yMin) * i) / 5));
+                  const xPositions = [90, 175, 260, 340];
+                  return (
+                    <svg width="100%" height="100%" viewBox="0 0 380 210" style={{ overflow: 'visible' }}>
+                      {ticks.map((v) => {
+                        const y = 20 + 150 - ((v - yMin) / Math.max(1, yMax - yMin)) * 150;
+                        return (
+                          <g key={v}>
+                            <line x1="45" y1={y} x2="370" y2={y} stroke="#edf2f7" strokeWidth="1" />
+                            <text x="38" y={y + 3} textAnchor="end" fontSize="9.5" fill="#718096" fontWeight="500">
+                              ${v}
+                            </text>
+                          </g>
+                        );
+                      })}
 
-                  {/* Columns for Customer, Internal, Warranty, Total */}
-                  {[
-                    { cat: 'Customer', eff: 170.37, sell: 170.68, x: 90 },
-                    { cat: 'Internal', eff: 124.26, sell: 125.00, x: 175 },
-                    { cat: 'Warranty', eff: 165.56, sell: 146.32, x: 260 },
-                    { cat: 'Total', eff: 170.58, sell: 151.95, x: 340 },
-                  ].map((item) => {
-                    const effH = Math.max(3, ((item.eff - 120) / 60) * 150);
-                    const sellH = Math.max(3, ((item.sell - 120) / 60) * 150);
-                    const effY = 20 + 150 - effH;
-                    const sellY = 20 + 150 - sellH;
-
-                    return (
-                      <g key={item.cat}>
-                        {/* Eff Rate Bar (Blue) */}
-                        <rect 
-                          x={item.x - 17} 
-                          y={effY} 
-                          width="15" 
-                          height={effH} 
-                          fill="#3366cc" 
-                          rx="1"
-                        >
-                          <title>{item.cat} Eff Rate: ${item.eff.toFixed(2)}</title>
-                        </rect>
-                        {/* Sell Rate Bar (Red) */}
-                        <rect 
-                          x={item.x} 
-                          y={sellY} 
-                          width="15" 
-                          height={sellH} 
-                          fill="#dc3912" 
-                          rx="1"
-                        >
-                          <title>{item.cat} Sell Rate: ${item.sell.toFixed(2)}</title>
-                        </rect>
-                        {/* Category Label */}
-                        <text x={item.x} y="188" textAnchor="middle" fontSize="10" fill="#4a5568" fontWeight="600">
-                          {item.cat}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
+                      {rates.slice(0, 4).map((item: any, idx: number) => {
+                        const x = xPositions[idx] || 90 + idx * 80;
+                        const eff = item.effRate || 0;
+                        const sell = item.sellRate || 0;
+                        const effH = Math.max(3, ((eff - yMin) / Math.max(1, yMax - yMin)) * 150);
+                        const sellH = Math.max(3, ((sell - yMin) / Math.max(1, yMax - yMin)) * 150);
+                        const effY = 20 + 150 - effH;
+                        const sellY = 20 + 150 - sellH;
+                        return (
+                          <g key={item.category}>
+                            <rect x={x - 17} y={effY} width="15" height={effH} fill="#3366cc" rx="1">
+                              <title>{item.category} Eff Lab Rate: ${eff.toFixed(2)}</title>
+                            </rect>
+                            <rect x={x} y={sellY} width="15" height={sellH} fill="#dc3912" rx="1">
+                              <title>{item.category} Lab Rcvy Rate: ${sell.toFixed(2)}</title>
+                            </rect>
+                            <text x={x} y="188" textAnchor="middle" fontSize="10" fill="#4a5568" fontWeight="600">
+                              {item.category}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  );
+                })()}
               </div>
             </div>
 
@@ -397,18 +396,18 @@ export default function DeptLabourPage() {
                     ))}
                     <tr className="total-row">
                       <td colSpan={2}><strong>Total</strong></td>
-                      <td className="text-right">4,770</td>
-                      <td className="text-right">100%</td>
-                      <td className="text-right">3,393.41</td>
-                      <td className="text-right">3,809.30</td>
-                      <td className="text-right">$578,842.00</td>
-                      <td className="text-right">0.8</td>
-                      <td className="text-right">$121.35</td>
-                      <td className="text-right" style={{ fontWeight: 700 }}>$151.95</td>
+                      <td className="text-right">{catTotals.noInv?.toLocaleString() || '0'}</td>
+                      <td className="text-right">{catTotals.salesMix || '100%'}</td>
+                      <td className="text-right">{(catTotals.invCostHours ?? 0).toFixed(2)}</td>
+                      <td className="text-right">{(catTotals.invSoldHours ?? 0).toFixed(2)}</td>
+                      <td className="text-right">${(catTotals.invSoldAmt ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td className="text-right">{catTotals.hrsSoldPerInv ?? 0}</td>
+                      <td className="text-right">${(catTotals.labPerInv ?? 0).toFixed(2)}</td>
+                      <td className="text-right" style={{ fontWeight: 700 }}>${(catTotals.effLabRate ?? 0).toFixed(2)}</td>
                       <td className="text-right">—</td>
-                      <td className="text-right">$170.58</td>
-                      <td className="text-right">112.26%</td>
-                      <td className="text-right" style={{ color: '#c53030', fontWeight: 700 }}>$10,968.88</td>
+                      <td className="text-right">${(catTotals.labRcvyRate ?? 0).toFixed(2)}</td>
+                      <td className="text-right">{catTotals.efficiency || '0.00%'}</td>
+                      <td className="text-right" style={{ color: '#c53030', fontWeight: 700 }}>${(catTotals.lostLabGross ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   </tbody>
                 </table>

@@ -9,7 +9,8 @@ export default function NonProdPage() {
   const { dealerId, dealerName } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedPeriod, setSelectedPeriod] = useState('Oct 2026');
+  const [selectedPeriod, setSelectedPeriod] = useState('');
+  const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
   const [expandedHours, setExpandedHours] = useState<Record<string, boolean>>({
     'Booran Cheltenham': false,
     'Cranbourne Hyundai & Chery': false,
@@ -21,10 +22,20 @@ export default function NonProdPage() {
   const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
+    fetch('http://localhost:3001/api/reports/periods')
+      .then((r) => r.json())
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPeriods(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/non-prod?dealerId=${dealerId}&period=${encodeURIComponent(selectedPeriod)}`);
+        const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
+        const res = await fetch(`http://localhost:3001/api/reports/non-prod?dealerId=${dealerId}${pq}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -161,9 +172,10 @@ export default function NonProdPage() {
             onChange={(e) => setSelectedPeriod(e.target.value)}
             style={{ fontWeight: 600, padding: '5px 12px' }}
           >
-            <option value="Oct 2026">Current Report: Oct 2026</option>
-            <option value="Sep 2026">Sep 2026</option>
-            <option value="Aug 2026">Aug 2026</option>
+            <option value="">Latest Synced Report</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
           </select>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#2b6cb0', backgroundColor: '#ebf8ff', padding: '4px 10px', borderRadius: '4px', border: '1px solid #bee3f8' }}>
             📍 {dealerName}

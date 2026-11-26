@@ -13,23 +13,56 @@ export default function AdvisorReportsPage() {
   const [advSubTab, setAdvSubTab] = useState<'overview' | 'dtl_a' | 'dtl_b' | 'csi'>('overview');
   const [searchTerm, setSearchTerm] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [showTargetForm, setShowTargetForm] = useState(false);
+  const [targetGpInput, setTargetGpInput] = useState('');
+  const [targetLabInput, setTargetLabInput] = useState('');
+  const [savingTarget, setSavingTarget] = useState(false);
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch(`http://localhost:3001/api/reports/advisor-reports?dealerId=${dealerId}`);
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+      const json = await res.json();
+      setData(json);
+      setTargetGpInput(String(json?.summary?.targetGrossProfitTotal ?? 0));
+      setTargetLabInput(String(json?.dailyLabourSummary?.targetLabourGpTotal ?? 0));
+    } catch (err) {
+      console.error('Error fetching advisor reports:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/advisor-reports?dealerId=${dealerId}`);
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-        const json = await res.json();
-        setData(json);
-      } catch (err) {
-        console.error('Error fetching advisor reports:', err);
-      } finally {
-        setLoading(false);
-      }
-    }
     loadData();
   }, [dealerId]);
+
+  const handleSaveTargets = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setSavingTarget(true);
+      const periodLabel = data?.resolvedPeriod || String(data?.period || '').replace(/^Current Report:\s*/i, '').trim() || undefined;
+      const res = await fetch('http://localhost:3001/api/reports/targets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dealerId: Number(dealerId),
+          period: periodLabel,
+          targetGrossProfitTotal: Number(targetGpInput) || 0,
+          targetLabourGpTotal: Number(targetLabInput) || 0,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+      setShowTargetForm(false);
+      await loadData();
+    } catch (err) {
+      console.error('Error saving targets:', err);
+      alert('Failed to save targets');
+    } finally {
+      setSavingTarget(false);
+    }
+  };
 
   const summary = data?.summary || {};
   const dailyRecords = data?.dailyRecords || [];
@@ -91,6 +124,65 @@ export default function AdvisorReportsPage() {
     }
   };
 
+  const renderDynamicFooter = (cols: any[], rows: any[], withLocationSubtotals = false) => {
+    if (!cols.length || !rows.length) return null;
+    const sumCols = (subset: any[]) =>
+      cols.map((col, idx) => {
+        if (idx === 0) return null;
+        const lbl = String(col.label || '').replace(/<[^>]*>/g, ' ').trim();
+        if (idx === 1 && (lbl === 'Location' || lbl === 'Sale Cat' || lbl === 'Acct Description')) return '—';
+        if (lbl.includes('%') || lbl.includes('Mix') || lbl.includes('/Inv') || lbl.includes('Rate') || lbl.includes('/Day') || lbl.includes('CSI') || lbl.includes('Lab $') || lbl.includes('Avg')) {
+          return '—';
+        }
+        let sum = 0;
+        let hasNum = false;
+        let isDollar = false;
+        subset.forEach((r: any) => {
+          const cell = r.c?.[idx];
+          if (typeof cell?.v === 'number') {
+            sum += cell.v;
+            hasNum = true;
+          }
+          if (typeof cell?.f === 'string' && cell.f.includes('$')) isDollar = true;
+        });
+        if (!hasNum) return '—';
+        if (isDollar) return `$ ${sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return Number.isInteger(sum) ? sum.toLocaleString() : sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      });
+
+    const locations = withLocationSubtotals
+      ? Array.from(new Set(rows.map((r: any) => r.c?.[1]?.v).filter(Boolean)))
+      : [];
+
+    return (
+      <tfoot>
+        {locations.length > 1 &&
+          locations.map((loc) => {
+            const sub = rows.filter((r: any) => r.c?.[1]?.v === loc);
+            const vals = sumCols(sub);
+            return (
+              <tr key={String(loc)} style={{ background: '#edf2f7', fontWeight: 600 }}>
+                <td>Subtotal</td>
+                {cols.slice(1).map((c, i) => (
+                  <td key={i} className={c.type === 'number' ? 'text-right' : ''}>
+                    {i === 0 ? String(loc) : vals[i + 1]}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
+          <td>Total</td>
+          {cols.slice(1).map((c, i) => (
+            <td key={i} className={c.type === 'number' ? 'text-right' : ''}>
+              {sumCols(rows)[i + 1]}
+            </td>
+          ))}
+        </tr>
+      </tfoot>
+    );
+  };
+
   return (
     <div className="page-container" style={{ maxWidth: '1780px' }}>
       {/* Page Title */}
@@ -105,7 +197,7 @@ export default function AdvisorReportsPage() {
         <input
           type="text"
           className="filter-input"
-          defaultValue="Oct 01, 2026 - Oct 31, 2026 📅"
+          value={`${data?.period || 'Loading...'} 📅`}
           style={{ width: '220px', fontWeight: 600 }}
           readOnly
         />
@@ -132,20 +224,84 @@ export default function AdvisorReportsPage() {
           <option>SK</option>
         </select>
         <button className="btn-secondary" onClick={() => setSearchTerm('')}>reset</button>
+        <button
+          className="btn-secondary"
+          type="button"
+          onClick={() => setShowTargetForm((prev) => !prev)}
+          style={{ fontWeight: 600 }}
+        >
+          🎯 Set Targets
+        </button>
       </div>
+
+      {showTargetForm && (
+        <form
+          onSubmit={handleSaveTargets}
+          style={{
+            maxWidth: '680px',
+            margin: '0 auto 16px',
+            padding: '12px 16px',
+            backgroundColor: '#f7fafc',
+            border: '1px solid #cbd5e0',
+            borderRadius: '6px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'flex-end',
+            gap: '12px',
+            justifyContent: 'center',
+          }}
+        >
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#4a5568', marginBottom: '4px' }}>
+              Target Gross Profit Total ($)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              className="filter-input"
+              value={targetGpInput}
+              onChange={(e) => setTargetGpInput(e.target.value)}
+              style={{ width: '170px' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#4a5568', marginBottom: '4px' }}>
+              Target Labour GP Total ($)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              className="filter-input"
+              value={targetLabInput}
+              onChange={(e) => setTargetLabInput(e.target.value)}
+              style={{ width: '170px' }}
+            />
+          </div>
+          <button type="submit" className="btn-primary" disabled={savingTarget} style={{ padding: '6px 14px', fontSize: '12px' }}>
+            {savingTarget ? 'Saving...' : 'Save Targets'}
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => setShowTargetForm(false)}>
+            Cancel
+          </button>
+        </form>
+      )}
 
       {/* Warning Alert Banners */}
       <div style={{ textAlign: 'center', marginBottom: '20px' }}>
         <div>
           <span className="alert-banner alert-orange">UNPOSTED INVOICES FOUND IN</span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#4a5568', marginLeft: '6px' }}>• Oct 2026</span>
-        </div>
-        <div style={{ marginTop: '6px' }}>
-          <span className="alert-banner alert-red">SITES FOUND WITHOUT TARGETS</span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: '#4a5568', marginLeft: '6px' }}>
-            • Cranbourne Hyundai &amp; Chery &nbsp;&nbsp; Booran Cheltenham
+            • {data?.resolvedPeriod || String(data?.period || '').replace(/^Current Report:\s*/i, '') || 'Current Period'}
           </span>
         </div>
+        {!(Number(summary.targetGrossProfitTotal) > 0) && (
+          <div style={{ marginTop: '6px' }}>
+            <span className="alert-banner alert-red">SITES FOUND WITHOUT TARGETS</span>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#4a5568', marginLeft: '6px' }}>
+              • {dealerName || 'Cranbourne Hyundai & Chery • Booran Cheltenham'}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Navigation Tabs */}
@@ -237,18 +393,29 @@ export default function AdvisorReportsPage() {
                         <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>MTD Gross Profit Total</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 700 }}>
-                            ${(summary.mtdGrossProfitTotal || 458997).toLocaleString()}
+                            ${(summary.mtdGrossProfitTotal ?? 0).toLocaleString()}
                           </td>
                         </tr>
                         <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>Target Gross Profit Total</td>
-                          <td style={{ padding: '5px 8px', textAlign: 'right' }}>$0</td>
+                          <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
+                            ${(summary.targetGrossProfitTotal ?? 0).toLocaleString()}
+                          </td>
                         </tr>
                         <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>MTD % of Target</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right' }}>
-                            <span style={{ backgroundColor: '#e53e3e', color: '#fff', padding: '2px 6px', borderRadius: '3px', fontWeight: 700, fontSize: '11px' }}>
-                              0.0%
+                            <span
+                              style={{
+                                backgroundColor: Number(summary.mtdPercentOfTarget || 0) >= 100 ? '#38a169' : '#e53e3e',
+                                color: '#fff',
+                                padding: '2px 6px',
+                                borderRadius: '3px',
+                                fontWeight: 700,
+                                fontSize: '11px',
+                              }}
+                            >
+                              {Number(summary.mtdPercentOfTarget ?? 0).toFixed(1)}%
                             </span>
                           </td>
                         </tr>
@@ -256,7 +423,7 @@ export default function AdvisorReportsPage() {
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>Projected EOM Gross Profit</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right' }}>
                             <span style={{ backgroundColor: '#38a169', color: '#fff', padding: '2px 6px', borderRadius: '3px', fontWeight: 700, fontSize: '11px' }}>
-                              ${(summary.projectedEomGrossProfit || 776765).toLocaleString()}
+                              ${(summary.projectedEomGrossProfit ?? 0).toLocaleString()}
                             </span>
                           </td>
                         </tr>
@@ -264,14 +431,14 @@ export default function AdvisorReportsPage() {
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>MTD Daily Average GP</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right' }}>
                             <span style={{ backgroundColor: '#38a169', color: '#fff', padding: '2px 6px', borderRadius: '3px', fontWeight: 700, fontSize: '11px' }}>
-                              ${(summary.mtdDailyAverageGp || 35307).toLocaleString()}
+                              ${(summary.mtdDailyAverageGp ?? 0).toLocaleString()}
                             </span>
                           </td>
                         </tr>
                         <tr>
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>Required Daily GP to Target</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
-                            ${(summary.requiredDailyGpToTarget || -51000).toLocaleString()}
+                            ${(summary.requiredDailyGpToTarget ?? 0).toLocaleString()}
                           </td>
                         </tr>
                       </tbody>
@@ -306,19 +473,21 @@ export default function AdvisorReportsPage() {
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Days Traded</td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>13</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{summary.daysTraded ?? 0}</td>
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Total Work Days</td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>22</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{summary.totalWorkDays ?? 0}</td>
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Days Traded % of Target</td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>59.1%</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{summary.daysTradedPercentOfTarget ?? 0}%</td>
                           </tr>
                           <tr>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Act Daily Gross Target</td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right' }}>$ 0.00</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
+                              ${Number(summary.svcDailyGrossTarget ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
                           </tr>
                         </tbody>
                       </table>
@@ -507,19 +676,21 @@ export default function AdvisorReportsPage() {
                 <div className="report-card" style={{ padding: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>MTD Labour GP Total:</span>
-                    <strong>${(labourSummary.mtdLabourGpTotal || 435452).toLocaleString()}</strong>
+                    <strong>${(labourSummary.mtdLabourGpTotal ?? 0).toLocaleString()}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>Target Labour GP Total:</span>
-                    <strong>$0</strong>
+                    <strong>${(labourSummary.targetLabourGpTotal ?? 0).toLocaleString()}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>MTD % of Target:</span>
-                    <span className="badge badge-red">0.0%</span>
+                    <span className={`badge ${Number(labourSummary.mtdPercentOfTarget || 0) >= 100 ? 'badge-green' : 'badge-red'}`}>
+                      {Number(labourSummary.mtdPercentOfTarget ?? 0).toFixed(1)}%
+                    </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
                     <span style={{ color: '#4a5568' }}>Projected EOM Labour GP:</span>
-                    <span className="badge badge-green">${(labourSummary.projectedEomLabourGp || 736918).toLocaleString()}</span>
+                    <span className="badge badge-green">${(labourSummary.projectedEomLabourGp ?? 0).toLocaleString()}</span>
                   </div>
                 </div>
 
@@ -527,15 +698,15 @@ export default function AdvisorReportsPage() {
                 <div className="report-card" style={{ padding: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>MTD Daily Average Labour GP:</span>
-                    <span className="badge badge-green">${(labourSummary.mtdDailyAverageLabourGp || 33496).toLocaleString()}</span>
+                    <span className="badge badge-green">${(labourSummary.mtdDailyAverageLabourGp ?? 0).toLocaleString()}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>Required Daily Labour GP to Target:</span>
-                    <span className="badge badge-green">${(labourSummary.requiredDailyLabourGpToTarget || -48384).toLocaleString()}</span>
+                    <span className="badge badge-green">${(labourSummary.requiredDailyLabourGpToTarget ?? 0).toLocaleString()}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
                     <span style={{ color: '#4a5568' }}>Labour Daily Gross Target:</span>
-                    <strong>$0</strong>
+                    <strong>${Number(labourSummary.labourDailyGrossTarget ?? 0).toLocaleString()}</strong>
                   </div>
                 </div>
 
@@ -713,31 +884,7 @@ export default function AdvisorReportsPage() {
                         </tr>
                       ))}
                     </tbody>
-                    <tfoot>
-                      <tr style={{ background: '#f7fafc', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                        <td>Total</td>
-                        <td className="text-right">2569</td>
-                        <td className="text-right">—</td>
-                        <td className="text-right">$ 1,291,598</td>
-                        <td className="text-right">$ 588,522</td>
-                        <td className="text-right">45.6%</td>
-                        <td className="text-right">$ 793,376</td>
-                        <td className="text-right">$ 491,064</td>
-                        <td className="text-right">61.9%</td>
-                        <td className="text-right">$ 308.83</td>
-                        <td className="text-right">$ 191.15</td>
-                        <td className="text-right">$ 602,439</td>
-                        <td className="text-right">$ 465,948</td>
-                        <td className="text-right">77.3%</td>
-                        <td className="text-right">$ 234.50</td>
-                        <td className="text-right">$ 151.79</td>
-                        <td className="text-right">$ 496,763</td>
-                        <td className="text-right">$ 96,003</td>
-                        <td className="text-right">19.3%</td>
-                        <td className="text-right">$ 193.37</td>
-                        <td className="text-right">$ 0.82</td>
-                      </tr>
-                    </tfoot>
+                    {renderDynamicFooter(deptCatCols, deptCatRows)}
                   </table>
                 </div>
               </div>
@@ -767,32 +914,7 @@ export default function AdvisorReportsPage() {
                         </tr>
                       ))}
                     </tbody>
-                    <tfoot>
-                      <tr style={{ background: '#f7fafc', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                        <td>Total</td>
-                        <td>—</td>
-                        <td className="text-right">2569</td>
-                        <td className="text-right">—</td>
-                        <td className="text-right">$ 1,291,598</td>
-                        <td className="text-right">$ 588,522</td>
-                        <td className="text-right">45.6%</td>
-                        <td className="text-right">$ 793,376</td>
-                        <td className="text-right">$ 491,064</td>
-                        <td className="text-right">61.9%</td>
-                        <td className="text-right">$ 308.83</td>
-                        <td className="text-right">$ 191.15</td>
-                        <td className="text-right">$ 602,439</td>
-                        <td className="text-right">$ 465,948</td>
-                        <td className="text-right">77.3%</td>
-                        <td className="text-right">$ 234.50</td>
-                        <td className="text-right">$ 151.79</td>
-                        <td className="text-right">$ 496,763</td>
-                        <td className="text-right">$ 96,003</td>
-                        <td className="text-right">19.3%</td>
-                        <td className="text-right">$ 193.37</td>
-                        <td className="text-right">$ 0.82</td>
-                      </tr>
-                    </tfoot>
+                    {renderDynamicFooter(deptTypeCols, deptTypeRows)}
                   </table>
                 </div>
               </div>
@@ -889,59 +1011,7 @@ export default function AdvisorReportsPage() {
                             </tr>
                           ))}
                       </tbody>
-                      <tfoot>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Cranbourne Hyundai &amp; Chery</td>
-                          <td className="text-right">1030</td>
-                          <td className="text-right">$ 393,793.37</td>
-                          <td className="text-right">$ 204,441.49</td>
-                          <td className="text-right">51.9%</td>
-                          <td className="text-right">$ 382.32</td>
-                          <td className="text-right">$ 198.49</td>
-                          <td className="text-right">$ 276,722.22</td>
-                          <td className="text-right">$ 170,915.60</td>
-                          <td className="text-right">61.8%</td>
-                          <td className="text-right">$ 268.66</td>
-                          <td className="text-right">$ 165.94</td>
-                          <td className="text-right">$ 0</td>
-                          <td className="text-right">0.0%</td>
-                        </tr>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Booran Cheltenham</td>
-                          <td className="text-right">1539</td>
-                          <td className="text-right">$ 897,808.58</td>
-                          <td className="text-right">$ 384,083.27</td>
-                          <td className="text-right">42.8%</td>
-                          <td className="text-right">$ 583.37</td>
-                          <td className="text-right">$ 249.57</td>
-                          <td className="text-right">$ 516,659.76</td>
-                          <td className="text-right">$ 320,152.45</td>
-                          <td className="text-right">62.0%</td>
-                          <td className="text-right">$ 335.71</td>
-                          <td className="text-right">$ 208.03</td>
-                          <td className="text-right">$ 0</td>
-                          <td className="text-right">0.0%</td>
-                        </tr>
-                        <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                          <td>Total</td>
-                          <td>—</td>
-                          <td className="text-right">2569</td>
-                          <td className="text-right">$ 1,291,601.95</td>
-                          <td className="text-right">$ 588,524.76</td>
-                          <td className="text-right">45.6%</td>
-                          <td className="text-right">$ 502.76</td>
-                          <td className="text-right">$ 229.09</td>
-                          <td className="text-right">$ 793,381.98</td>
-                          <td className="text-right">$ 491,068.05</td>
-                          <td className="text-right">61.9%</td>
-                          <td className="text-right">$ 308.83</td>
-                          <td className="text-right">$ 191.15</td>
-                          <td className="text-right">$ 0</td>
-                          <td className="text-right">0.0%</td>
-                        </tr>
-                      </tfoot>
+                      {renderDynamicFooter(adv1Cols, adv1Rows, true)}
                     </table>
                   </div>
                 </div>
@@ -972,56 +1042,7 @@ export default function AdvisorReportsPage() {
                             </tr>
                           ))}
                       </tbody>
-                      <tfoot>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Cranbourne Hyundai &amp; Chery</td>
-                          <td className="text-right">$ 192,646.80</td>
-                          <td className="text-right">$ 152,968.47</td>
-                          <td className="text-right">79.40 %</td>
-                          <td className="text-right">$ 187.04</td>
-                          <td className="text-right">$ 148.51</td>
-                          <td className="text-right">1,213.53</td>
-                          <td className="text-right">1,166.15</td>
-                          <td className="text-right">1.18</td>
-                          <td className="text-right">1.13</td>
-                          <td className="text-right">$ 158.75</td>
-                          <td className="text-right">$ 165.20</td>
-                          <td className="text-right">104.06 %</td>
-                        </tr>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Booran Cheltenham</td>
-                          <td className="text-right">$ 409,796.54</td>
-                          <td className="text-right">$ 312,978.25</td>
-                          <td className="text-right">76.37 %</td>
-                          <td className="text-right">$ 266.27</td>
-                          <td className="text-right">$ 203.36</td>
-                          <td className="text-right">2,760.17</td>
-                          <td className="text-right">2,330.60</td>
-                          <td className="text-right">1.79</td>
-                          <td className="text-right">1.51</td>
-                          <td className="text-right">$ 148.47</td>
-                          <td className="text-right">$ 175.83</td>
-                          <td className="text-right">118.43 %</td>
-                        </tr>
-                        <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                          <td>Total</td>
-                          <td>—</td>
-                          <td className="text-right">$ 602,443.34</td>
-                          <td className="text-right">$ 465,946.72</td>
-                          <td className="text-right">77.34 %</td>
-                          <td className="text-right">$ 234.50</td>
-                          <td className="text-right">$ 181.37</td>
-                          <td className="text-right">3,973.70</td>
-                          <td className="text-right">3,496.75</td>
-                          <td className="text-right">1.55</td>
-                          <td className="text-right">1.36</td>
-                          <td className="text-right">$ 151.61</td>
-                          <td className="text-right">$ 172.29</td>
-                          <td className="text-right">113.64 %</td>
-                        </tr>
-                      </tfoot>
+                      {renderDynamicFooter(adv2Cols, adv2Rows, true)}
                     </table>
                   </div>
                 </div>
@@ -1052,74 +1073,7 @@ export default function AdvisorReportsPage() {
                             </tr>
                           ))}
                       </tbody>
-                      <tfoot>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Cranbourne Hyundai &amp; Chery</td>
-                          <td className="text-right">$ 115,931.37</td>
-                          <td className="text-right">$ 32,386.11</td>
-                          <td className="text-right">27.94 %</td>
-                          <td className="text-right">$ 112.55</td>
-                          <td className="text-right">$ 31.44</td>
-                          <td className="text-right">$ 52,282.62</td>
-                          <td className="text-right">$ 14,537.16</td>
-                          <td className="text-right">27.80 %</td>
-                          <td className="text-right">$ 50.76</td>
-                          <td className="text-right">$ 14.11</td>
-                          <td className="text-right">$ 31,790.88</td>
-                          <td className="text-right">$ 3,408.05</td>
-                          <td className="text-right">10.72 %</td>
-                          <td className="text-right">$ 30.86</td>
-                          <td className="text-right">$ 3.31</td>
-                          <td className="text-right">$ 1.92</td>
-                          <td className="text-right">$ 0.00</td>
-                          <td className="text-right">$ 1,139.78</td>
-                        </tr>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Booran Cheltenham</td>
-                          <td className="text-right">$ 380,836.34</td>
-                          <td className="text-right">$ 63,618.34</td>
-                          <td className="text-right">16.70 %</td>
-                          <td className="text-right">$ 247.46</td>
-                          <td className="text-right">$ 41.34</td>
-                          <td className="text-right">$ 64,483.52</td>
-                          <td className="text-right">$ 5,785.58</td>
-                          <td className="text-right">8.97 %</td>
-                          <td className="text-right">$ 41.90</td>
-                          <td className="text-right">$ 3.76</td>
-                          <td className="text-right">$ 45,443.84</td>
-                          <td className="text-right">$ 4,452.76</td>
-                          <td className="text-right">9.80 %</td>
-                          <td className="text-right">$ 29.53</td>
-                          <td className="text-right">$ 2.89</td>
-                          <td className="text-right">$ -3,064.14</td>
-                          <td className="text-right">$ -1.99</td>
-                          <td className="text-right">$ 312.48</td>
-                        </tr>
-                        <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                          <td>Total</td>
-                          <td>—</td>
-                          <td className="text-right">$ 496,767.71</td>
-                          <td className="text-right">$ 96,004.45</td>
-                          <td className="text-right">19.33 %</td>
-                          <td className="text-right">$ 193.37</td>
-                          <td className="text-right">$ 37.37</td>
-                          <td className="text-right">$ 116,766.14</td>
-                          <td className="text-right">$ 20,322.74</td>
-                          <td className="text-right">17.40 %</td>
-                          <td className="text-right">$ 45.45</td>
-                          <td className="text-right">$ 7.91</td>
-                          <td className="text-right">$ 77,234.72</td>
-                          <td className="text-right">$ 7,860.81</td>
-                          <td className="text-right">10.18 %</td>
-                          <td className="text-right">$ 30.06</td>
-                          <td className="text-right">$ 3.06</td>
-                          <td className="text-right">$ -3,062.22</td>
-                          <td className="text-right">$ -1.19</td>
-                          <td className="text-right">$ 1,452.26</td>
-                        </tr>
-                      </tfoot>
+                      {renderDynamicFooter(adv3Cols, adv3Rows, true)}
                     </table>
                   </div>
                 </div>
@@ -1150,53 +1104,7 @@ export default function AdvisorReportsPage() {
                             </tr>
                           ))}
                       </tbody>
-                      <tfoot>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Cranbourne Hyundai &amp; Chery</td>
-                          <td className="text-right">—</td>
-                          <td className="text-right">55.0 %</td>
-                          <td className="text-right">825</td>
-                          <td className="text-right">63.5</td>
-                          <td className="text-right">804</td>
-                          <td className="text-right">61.8</td>
-                          <td className="text-right">486</td>
-                          <td className="text-right">58.9 %</td>
-                          <td className="text-right">13</td>
-                          <td className="text-right">2.7 %</td>
-                          <td className="text-right">1.6 %</td>
-                        </tr>
-                        <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                          <td>Subtotal</td>
-                          <td>Booran Cheltenham</td>
-                          <td className="text-right">—</td>
-                          <td className="text-right">43.9 %</td>
-                          <td className="text-right">1,270</td>
-                          <td className="text-right">97.7</td>
-                          <td className="text-right">1,182</td>
-                          <td className="text-right">90.9</td>
-                          <td className="text-right">744</td>
-                          <td className="text-right">58.6 %</td>
-                          <td className="text-right">5</td>
-                          <td className="text-right">0.7 %</td>
-                          <td className="text-right">0.4 %</td>
-                        </tr>
-                        <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                          <td>Total</td>
-                          <td>—</td>
-                          <td className="text-right">—</td>
-                          <td className="text-right">48.3 %</td>
-                          <td className="text-right">2,095</td>
-                          <td className="text-right">161.2</td>
-                          <td className="text-right">1,986</td>
-                          <td className="text-right">152.8</td>
-                          <td className="text-right">1,230</td>
-                          <td className="text-right">58.7 %</td>
-                          <td className="text-right">18</td>
-                          <td className="text-right">1.5 %</td>
-                          <td className="text-right">0.9 %</td>
-                        </tr>
-                      </tfoot>
+                      {renderDynamicFooter(adv4Cols, adv4Rows, true)}
                     </table>
                   </div>
                 </div>
@@ -1258,35 +1166,7 @@ export default function AdvisorReportsPage() {
                           </tr>
                         ))}
                     </tbody>
-                    <tfoot>
-                      <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                        <td>Subtotal</td>
-                        <td>Cranbourne Hyundai &amp; Chery</td>
-                        <td className="text-right">825</td>
-                        <td className="text-right">454</td>
-                        <td className="text-right">371</td>
-                        <td className="text-right"><span className="badge badge-blue">55.0 %</span></td>
-                        <td className="text-right">45.0 %</td>
-                      </tr>
-                      <tr style={{ background: '#edf2f7', fontWeight: 600 }}>
-                        <td>Subtotal</td>
-                        <td>Booran Cheltenham</td>
-                        <td className="text-right">1,270</td>
-                        <td className="text-right">558</td>
-                        <td className="text-right">712</td>
-                        <td className="text-right"><span className="badge badge-red">43.9 %</span></td>
-                        <td className="text-right">56.1 %</td>
-                      </tr>
-                      <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                        <td>Total</td>
-                        <td>—</td>
-                        <td className="text-right">2,095</td>
-                        <td className="text-right">1,012</td>
-                        <td className="text-right">1,083</td>
-                        <td className="text-right"><span className="badge badge-blue">48.3 %</span></td>
-                        <td className="text-right">51.7 %</td>
-                      </tr>
-                    </tfoot>
+                    {renderDynamicFooter(onTimeCols, onTimeRows, true)}
                   </table>
                 </div>
               </div>
@@ -1341,24 +1221,7 @@ export default function AdvisorReportsPage() {
                           </tr>
                         ))}
                     </tbody>
-                    <tfoot>
-                      <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
-                        <td>Total</td>
-                        <td>—</td>
-                        <td>—</td>
-                        <td className="text-right">$ -2,308.97</td>
-                        <td className="text-right">$ -242.80</td>
-                        <td className="text-right">$ 0.36</td>
-                        <td className="text-right">$ 1,276.51</td>
-                        <td className="text-right">$ 0.02</td>
-                        <td className="text-right">$ -55.41</td>
-                        <td className="text-right">$ -280.01</td>
-                        <td className="text-right">$ 0.29</td>
-                        <td className="text-right">$ 0.02</td>
-                        <td className="text-right">$ 0.03</td>
-                        <td className="text-right">$ -1,609.96</td>
-                      </tr>
-                    </tfoot>
+                    {renderDynamicFooter(miscCols, miscRows)}
                   </table>
                 </div>
               </div>

@@ -195,7 +195,7 @@ export default function TechnicianPerformancePage() {
         {/* Filter Controls matching screenshot */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '6px' }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', padding: '4px 10px', fontSize: '12px', fontWeight: 600, color: '#2d3748', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
-            Current: Oct 2026 <span style={{ marginLeft: '8px', color: '#a0aec0', cursor: 'pointer', fontWeight: 700 }}>✕</span>
+            Current: {data?.period || 'Latest'} <span style={{ marginLeft: '8px', color: '#a0aec0', cursor: 'pointer', fontWeight: 700 }}>✕</span>
           </div>
           <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 600 }}>= Range</button>
           <select 
@@ -307,7 +307,7 @@ export default function TechnicianPerformancePage() {
             <div style={{ position: 'relative', width: '320px' }}>
               <input
                 type="text"
-                placeholder="🔍 Search 53 technicians..."
+                placeholder={`🔍 Search ${rawRows.length} technicians...`}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 style={{

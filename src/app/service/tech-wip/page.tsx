@@ -10,13 +10,24 @@ export default function TechWipPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [period, setPeriod] = useState('Oct 2026');
+  const [period, setPeriod] = useState('');
+  const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
+
+  useEffect(() => {
+    fetch('http://localhost:3001/api/reports/periods')
+      .then((r) => r.json())
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPeriods(list);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/tech-wip?dealerId=${dealerId}&period=${encodeURIComponent(period)}`);
+        const pq = period ? `&period=${encodeURIComponent(period)}` : '';
+        const res = await fetch(`http://localhost:3001/api/reports/tech-wip?dealerId=${dealerId}${pq}`);
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
         const json = await res.json();
         setData(json);
@@ -47,11 +58,10 @@ export default function TechWipPage() {
             onChange={(e) => setPeriod(e.target.value)}
             style={{ fontWeight: 600, minWidth: '160px' }}
           >
-            <option value="Oct 2026">Current Report: Oct 2026</option>
-            <option value="Sep 2026">Sep 2026</option>
-            <option value="Aug 2026">Aug 2026</option>
-            <option value="Jul 2026">Jul 2026</option>
-            <option value="Jun 2026">Jun 2026</option>
+            <option value="">Latest Synced Report</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
           </select>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#2b6cb0', backgroundColor: '#ebf8ff', padding: '4px 10px', borderRadius: '4px', border: '1px solid #bee3f8' }}>
             📍 {dealerName}

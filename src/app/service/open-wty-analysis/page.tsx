@@ -135,39 +135,52 @@ export default function OpenWtyPage() {
       {data && !loading && (
         <>
           {/* Executive KPI Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #3366cc' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Open Warranty ROs</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#1a365d', marginTop: '4px' }}>
-                500 Claims
-              </div>
-              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>269 Current / 231 Aged</div>
-            </div>
+          {(() => {
+            const totalClaims = roTotals.grandTotal?.total || 0;
+            const curClaims = roTotals.grandTotal?.current || 0;
+            const agedClaims = Math.max(0, totalClaims - curClaims);
+            const totalExp = wtyCosts.grandTotal?.total || 0;
+            const expRow = (wtyCosts.rows || []).find((r: any) => r.status === 'Sub Time Expired') || {};
+            const expAmt = expRow.total || 0;
+            const expPct = totalExp > 0 ? ((expAmt / totalExp) * 100).toFixed(1) : '0.0';
+            const dueRow = (roTotals.rows || []).find((r: any) => r.status === 'Sub Due NOW') || {};
+            const dueCostRow = (wtyCosts.rows || []).find((r: any) => r.status === 'Sub Due NOW') || {};
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #3366cc' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Open Warranty ROs</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#1a365d', marginTop: '4px' }}>
+                    {totalClaims.toLocaleString()} Claims
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>{curClaims} Current / {agedClaims} Aged</div>
+                </div>
 
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #dc3912' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Warranty Exposure</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#dc3912', marginTop: '4px' }}>
-                $372,962.12
-              </div>
-              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Unrecovered Warranty Dollars</div>
-            </div>
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #dc3912' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Warranty Exposure</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#dc3912', marginTop: '4px' }}>
+                    ${totalExp.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Unrecovered Warranty Dollars</div>
+                </div>
 
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #3366cc' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Sub Time Expired Cost</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#2b6cb0', marginTop: '4px' }}>
-                $191,041.98
-              </div>
-              <div style={{ fontSize: '11px', color: '#c53030', marginTop: '2px', fontWeight: 600 }}>51.2% of Total Exposure</div>
-            </div>
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #3366cc' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Sub Time Expired Cost</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#2b6cb0', marginTop: '4px' }}>
+                    ${expAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#c53030', marginTop: '2px', fontWeight: 600 }}>{expPct}% of Total Exposure</div>
+                </div>
 
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #ff9900' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Sub Due NOW</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#ff9900', marginTop: '4px' }}>
-                41 ROs ($36,175.59)
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #ff9900' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Sub Due NOW</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#ff9900', marginTop: '4px' }}>
+                    {dueRow.total || 0} ROs (${(dueCostRow.total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Urgent Submission Window</div>
+                </div>
               </div>
-              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Urgent Submission Window</div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Section 1: RO Totals by Claim Status and Ageing matching screenshot */}
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '32px' }}>

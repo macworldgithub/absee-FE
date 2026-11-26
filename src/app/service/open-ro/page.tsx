@@ -119,39 +119,52 @@ export default function OpenRoPage() {
       {data && !loading && (
         <>
           {/* Executive KPI Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #2c5e9e' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Open ROs</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#1a365d', marginTop: '4px' }}>
-                996 ROs
-              </div>
-              <div style={{ fontSize: '11px', color: '#27ae60', marginTop: '2px', fontWeight: 600 }}>67.9% Current (&lt;30 days)</div>
-            </div>
+          {(() => {
+            const totRos = roCount.totals?.total || 0;
+            const curRos = roCount.totals?.current || 0;
+            const curPct = totRos > 0 ? ((curRos / totRos) * 100).toFixed(1) : '0.0';
+            const totRev = roRevenue.totals?.total || 0;
+            const curRev = roRevenue.totals?.current || 0;
+            const totHrs = roWipHours.totals?.total || 0;
+            const curHrs = roWipHours.totals?.current || 0;
+            const aged90Count = (roCount.totals?.age91_120 || 0) + (roCount.totals?.over120 || 0);
+            const aged90Rev = (roRevenue.totals?.age91_120 || 0) + (roRevenue.totals?.over120 || 0);
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '22px' }}>
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #2c5e9e' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total Open ROs</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#1a365d', marginTop: '4px' }}>
+                    {totRos.toLocaleString()} ROs
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#27ae60', marginTop: '2px', fontWeight: 600 }}>{curPct}% Current (&lt;30 days)</div>
+                </div>
 
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #27ae60' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total RO WIP Revenue</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#27ae60', marginTop: '4px' }}>
-                $806,323.74
-              </div>
-              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>$415,884.53 Current Period</div>
-            </div>
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #27ae60' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total RO WIP Revenue</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#27ae60', marginTop: '4px' }}>
+                    ${totRev.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>${curRev.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Current Period</div>
+                </div>
 
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #f39c12' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total RO WIP Hours</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#f39c12', marginTop: '4px' }}>
-                1,895.52 hrs
-              </div>
-              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>815.17 Current Hours</div>
-            </div>
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #f39c12' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Total RO WIP Hours</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#f39c12', marginTop: '4px' }}>
+                    {totHrs.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} hrs
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>{curHrs.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Current Hours</div>
+                </div>
 
-            <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #dc3912' }}>
-              <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Aged Over 90 Days</div>
-              <div style={{ fontSize: '20px', fontWeight: 800, color: '#dc3912', marginTop: '4px' }}>
-                125 ROs ($148,836.20)
+                <div className="report-card" style={{ padding: '12px 18px', borderLeft: '4px solid #dc3912' }}>
+                  <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#718096', fontWeight: 700 }}>Aged Over 90 Days</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#dc3912', marginTop: '4px' }}>
+                    {aged90Count} ROs (${aged90Rev.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Requires Expediting</div>
+                </div>
               </div>
-              <div style={{ fontSize: '11px', color: '#718096', marginTop: '2px' }}>Requires Expediting</div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Section 1: RO Count by Age */}
           <div style={{ marginBottom: '24px' }}>
