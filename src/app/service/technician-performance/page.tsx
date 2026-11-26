@@ -12,6 +12,10 @@ export default function TechnicianPerformancePage() {
   const { dealerId, dealerName } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
+  const [selectedPeriod, setSelectedPeriod] = useState('');
+  const [rangeMode, setRangeMode] = useState(false);
+  const [toPeriod, setToPeriod] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     'Booran Cheltenham': false,
     'Cranbourne Hyundai & Chery': false,
@@ -44,10 +48,20 @@ export default function TechnicianPerformancePage() {
   const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
+    fetch('http://localhost:3001/api/reports/periods')
+      .then((r) => r.json())
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPeriods(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/technician-performance?dealerId=${dealerId}`);
+        const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
+        const res = await fetch(`http://localhost:3001/api/reports/technician-performance?dealerId=${dealerId}${pq}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -57,18 +71,19 @@ export default function TechnicianPerformancePage() {
       }
     }
     loadData();
-  }, [dealerId]);
+  }, [dealerId, selectedPeriod]);
 
   const toggleGroup = (loc: string) => {
     setExpanded((prev) => ({ ...prev, [loc]: !prev[loc] }));
   };
 
-  const chartTable1: TechRow[] = data?.chartTable1?.rows || [];
-  const chartTable2: TechRow[] = data?.chartTable2?.rows || [];
-  const rawRows: TechRow[] = data?.dataTable?.rows || [];
-  const summaries = data?.dealershipSummaries || [];
-  const totals = data?.totals || {};
-  const averages = data?.averages || {};
+  const activeSlice = showLastDayTrading && !rangeMode && data?.lastDay ? data.lastDay : data;
+  const chartTable1: TechRow[] = activeSlice?.chartTable1?.rows || [];
+  const chartTable2: TechRow[] = activeSlice?.chartTable2?.rows || [];
+  const rawRows: TechRow[] = activeSlice?.dataTable?.rows || [];
+  const summaries = activeSlice?.dealershipSummaries || [];
+  const totals = activeSlice?.totals || {};
+  const averages = activeSlice?.averages || {};
 
   // Unified Chart Dimensions & Responsive Centering
   const chartMargin = { top: 30, right: 40, bottom: 95, left: 60 };
@@ -166,7 +181,8 @@ export default function TechnicianPerformancePage() {
       });
     });
 
-    const filename = 'Technician_Performance_Oct_2026';
+    const periodSlug = String(data?.period || selectedPeriod || 'Latest').replace(/\s+/g, '_');
+    const filename = `Technician_Performance_${periodSlug}`;
     if (type === 'csv') {
       downloadCSV(filename, headers, rows);
     } else {
@@ -192,12 +208,50 @@ export default function TechnicianPerformancePage() {
           Technician Performance
         </h1>
 
-        {/* Filter Controls matching screenshot */}
+        {/* Filter Controls matching live ABSee */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '6px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', padding: '4px 10px', fontSize: '12px', fontWeight: 600, color: '#2d3748', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
-            Current: {data?.period || 'Latest'} <span style={{ marginLeft: '8px', color: '#a0aec0', cursor: 'pointer', fontWeight: 700 }}>✕</span>
-          </div>
-          <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 600 }}>= Range</button>
+          <select
+            className="filter-select"
+            value={selectedPeriod}
+            onChange={(e) => setSelectedPeriod(e.target.value)}
+            style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 600 }}
+          >
+            <option value="">Current: {data?.period || 'Latest'}</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              const next = !rangeMode;
+              setRangeMode(next);
+              if (next) setShowLastDayTrading(false);
+            }}
+            style={{
+              padding: '4px 12px',
+              fontSize: '12px',
+              fontWeight: 600,
+              backgroundColor: rangeMode ? '#2c5e9e' : undefined,
+              color: rangeMode ? '#fff' : undefined,
+            }}
+          >
+            {rangeMode ? '≡ Range ✕' : '≡ Range'}
+          </button>
+          {rangeMode && (
+            <select
+              className="filter-select"
+              value={toPeriod}
+              onChange={(e) => setToPeriod(e.target.value)}
+              style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 600 }}
+            >
+              <option value="">→ To: {data?.period || 'Latest'}</option>
+              {periods.map((p) => (
+                <option key={p} value={p}>→ To: {p}</option>
+              ))}
+            </select>
+          )}
           <select 
             className="filter-select" 
             value={selectedSaleType} 
@@ -209,13 +263,18 @@ export default function TechnicianPerformancePage() {
             <option>Internal</option>
             <option>Warranty</option>
           </select>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#4a5568', marginLeft: '6px', cursor: 'pointer' }}>
-            <input 
-              type="checkbox" 
-              checked={showLastDayTrading} 
-              onChange={(e) => setShowLastDayTrading(e.target.checked)} 
-            /> Show Last Day&apos;s Trading
-          </label>
+          {!rangeMode && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#4a5568', marginLeft: '6px', cursor: 'pointer' }}>
+              <input 
+                type="checkbox" 
+                checked={showLastDayTrading} 
+                onChange={(e) => setShowLastDayTrading(e.target.checked)} 
+              /> Show Last Day&apos;s Trading
+              {showLastDayTrading && data?.lastDay?.date && (
+                <span style={{ color: '#2b6cb0', fontWeight: 700 }}>({data.lastDay.date})</span>
+              )}
+            </label>
+          )}
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#2b6cb0', backgroundColor: '#ebf8ff', padding: '4px 10px', borderRadius: '4px', border: '1px solid #bee3f8', marginLeft: '10px' }}>
             📍 {dealerName}
           </span>

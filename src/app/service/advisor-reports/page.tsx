@@ -9,6 +9,14 @@ export default function AdvisorReportsPage() {
   const { dealerId, dealerName } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
+  const [selectedPeriod, setSelectedPeriod] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [selectedDept, setSelectedDept] = useState('All');
+  const [selectedSaleCat, setSelectedSaleCat] = useState('All');
+  const [selectedMake, setSelectedMake] = useState('All');
+  const [includeToday, setIncludeToday] = useState(true);
   const [activeTab, setActiveTab] = useState('Daily Gross Tracker');
   const [advSubTab, setAdvSubTab] = useState<'overview' | 'dtl_a' | 'dtl_b' | 'csi'>('overview');
   const [searchTerm, setSearchTerm] = useState('');
@@ -18,10 +26,20 @@ export default function AdvisorReportsPage() {
   const [targetLabInput, setTargetLabInput] = useState('');
   const [savingTarget, setSavingTarget] = useState(false);
 
+  useEffect(() => {
+    fetch('http://localhost:3001/api/reports/periods')
+      .then((r) => r.json())
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPeriods(list);
+      })
+      .catch(() => {});
+  }, []);
+
   const loadData = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`http://localhost:3001/api/reports/advisor-reports?dealerId=${dealerId}`);
+      const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
+      const res = await fetch(`http://localhost:3001/api/reports/advisor-reports?dealerId=${dealerId}${pq}`);
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
       const json = await res.json();
       setData(json);
@@ -35,8 +53,45 @@ export default function AdvisorReportsPage() {
   };
 
   useEffect(() => {
+    setDateFrom('');
+    setDateTo('');
     loadData();
-  }, [dealerId]);
+  }, [dealerId, selectedPeriod]);
+
+  const toIsoDate = (raw?: string): string => {
+    if (!raw) return '';
+    const s = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (!m) return '';
+    const dd = m[1].padStart(2, '0');
+    const mm = m[2].padStart(2, '0');
+    const yyyy = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const applyDatePreset = (preset: string) => {
+    if (preset === 'all') {
+      setDateFrom('');
+      setDateTo('');
+      return;
+    }
+    const isoDates = (data?.dailyRecords || [])
+      .map((r: any) => r.isoDate)
+      .filter(Boolean)
+      .sort();
+    if (!isoDates.length) return;
+    const latest = isoDates[isoDates.length - 1];
+    if (preset === 'latest') {
+      setDateFrom(latest);
+      setDateTo(latest);
+    } else if (preset === 'last7') {
+      const dt = new Date(`${latest}T00:00:00`);
+      dt.setDate(dt.getDate() - 6);
+      setDateFrom(dt.toISOString().slice(0, 10));
+      setDateTo(latest);
+    }
+  };
 
   const handleSaveTargets = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,6 +123,56 @@ export default function AdvisorReportsPage() {
   const dailyRecords = data?.dailyRecords || [];
   const labourSummary = data?.dailyLabourSummary || {};
   const dailyLabourRecords = data?.dailyLabourRecords || [];
+  const periodSlug = String(data?.resolvedPeriod || selectedPeriod || 'Latest').replace(/\s+/g, '_');
+
+  const filteredDailyRecords = dailyRecords.filter((r: any) => {
+    if (!r.isoDate) return true;
+    if (dateFrom && r.isoDate < dateFrom) return false;
+    if (dateTo && r.isoDate > dateTo) return false;
+    return true;
+  });
+
+  const filteredDailyLabourRecords = dailyLabourRecords.filter((r: any) => {
+    if (!r.isoDate) return true;
+    if (dateFrom && r.isoDate < dateFrom) return false;
+    if (dateTo && r.isoDate > dateTo) return false;
+    return true;
+  });
+
+  const allInvoiceRows: any[] = data?.invoiceData?.rows || [];
+  const deptOptions = Array.from(new Set(allInvoiceRows.map((r) => r[11]).filter(Boolean))).sort();
+  const makeOptions = Array.from(new Set(allInvoiceRows.map((r) => r[8]).filter((v) => v && v !== 'ALL'))).sort();
+
+  const filteredInvoiceRows = allInvoiceRows.filter((r: any) => {
+    if (selectedDept !== 'All' && r[11] !== selectedDept) return false;
+    if (selectedSaleCat !== 'All' && r[9] !== selectedSaleCat) return false;
+    if (selectedMake !== 'All' && r[8] !== selectedMake) return false;
+    if (dateFrom || dateTo) {
+      const iso = toIsoDate(r[3]);
+      if (iso) {
+        if (dateFrom && iso < dateFrom) return false;
+        if (dateTo && iso > dateTo) return false;
+      }
+    }
+    return true;
+  });
+
+  const baseDaysTraded = Math.max(1, Number(summary.daysTraded || 1));
+  const totalWorkDays = Math.max(baseDaysTraded, Number(summary.totalWorkDays || 21));
+  const effDaysTraded = includeToday ? baseDaysTraded : Math.max(1, baseDaysTraded - 1);
+  const effRemDays = Math.max(1, totalWorkDays - effDaysTraded);
+  const effDaysPct = Number(((effDaysTraded / totalWorkDays) * 100).toFixed(1));
+  const mtdGpVal = Number(summary.mtdGrossProfitTotal ?? 0);
+  const tgtGpVal = Number(summary.targetGrossProfitTotal ?? 0);
+  const effAvgGp = Number((mtdGpVal / effDaysTraded).toFixed(2));
+  const effProjGp = Number((effAvgGp * totalWorkDays).toFixed(2));
+  const effReqDailyGp = tgtGpVal > 0 ? Number(((tgtGpVal - mtdGpVal) / effRemDays).toFixed(2)) : 0;
+
+  const labMtdVal = Number(labourSummary.mtdLabourGpTotal ?? 0);
+  const labTgtVal = Number(labourSummary.targetLabourGpTotal ?? 0);
+  const effLabAvg = Number((labMtdVal / effDaysTraded).toFixed(2));
+  const effLabProj = Number((effLabAvg * totalWorkDays).toFixed(2));
+  const effLabReq = labTgtVal > 0 ? Number(((labTgtVal - labMtdVal) / effRemDays).toFixed(2)) : 0;
 
   // Data tables
   const deptCatCols = data?.deptSalesPerfCat?.cols || [];
@@ -107,7 +212,7 @@ export default function AdvisorReportsPage() {
       exportRows.push(totals);
     }
 
-    const filename = `${tableTitle.replace(/\s+/g, '_')}_Oct_2026`;
+    const filename = `${tableTitle.replace(/\s+/g, '_')}_${periodSlug}`;
     if (type === 'csv') {
       downloadCSV(filename, headers, exportRows);
     } else {
@@ -192,38 +297,94 @@ export default function AdvisorReportsPage() {
         </h1>
       </div>
 
-      {/* Filter Toolbar matching screenshot */}
-      <div className="toolbar-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
-        <input
-          type="text"
-          className="filter-input"
-          value={`${data?.period || 'Loading...'} 📅`}
-          style={{ width: '220px', fontWeight: 600 }}
-          readOnly
-        />
-        <select className="filter-select">
-          <option>Filter Departments</option>
-          <option>SERVICE</option>
-          <option>PREDELIVERY</option>
-          <option>USED INTERNAL</option>
-          <option>KIA</option>
-          <option>Isuzu Service</option>
+      {/* Filter Toolbar matching live ABSee */}
+      <div className="toolbar-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <select
+          className="filter-select"
+          value={selectedPeriod}
+          onChange={(e) => setSelectedPeriod(e.target.value)}
+          style={{ fontWeight: 600 }}
+        >
+          <option value="">Current Report: {data?.resolvedPeriod || 'Latest'}</option>
+          {periods.map((p) => (
+            <option key={p} value={p}>{p}</option>
+          ))}
         </select>
-        <select className="filter-select">
-          <option>Filter Sale Cat</option>
-          <option>Customer</option>
-          <option>Internal</option>
-          <option>Warranty</option>
+
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', padding: '2px 8px' }}>
+          <span style={{ fontSize: '11px', color: '#4a5568', fontWeight: 600 }}>📅</span>
+          <input
+            type="date"
+            aria-label="Date From"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            style={{ border: 'none', fontSize: '12px', outline: 'none', background: 'transparent' }}
+          />
+          <span style={{ fontSize: '11px', color: '#718096' }}>→</span>
+          <input
+            type="date"
+            aria-label="Date To"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            style={{ border: 'none', fontSize: '12px', outline: 'none', background: 'transparent' }}
+          />
+        </div>
+
+        <select
+          className="filter-select"
+          value=""
+          onChange={(e) => { if (e.target.value) applyDatePreset(e.target.value); }}
+          style={{ fontSize: '12px' }}
+        >
+          <option value="">Date Presets</option>
+          <option value="all">Full Month (MTD)</option>
+          <option value="last7">Last 7 Days</option>
+          <option value="latest">Latest Day</option>
         </select>
-        <select className="filter-select">
-          <option>Filter Acctg Makes</option>
-          <option>CY</option>
-          <option>HY</option>
-          <option>GM</option>
-          <option>KI</option>
-          <option>SK</option>
+
+        <select
+          className="filter-select"
+          value={selectedDept}
+          onChange={(e) => setSelectedDept(e.target.value)}
+        >
+          <option value="All">Filter Departments</option>
+          {(deptOptions.length > 0 ? deptOptions : ['SERVICE', 'PREDELIVERY', 'USED INTERNAL', 'KIA', 'Isuzu Service']).map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
         </select>
-        <button className="btn-secondary" onClick={() => setSearchTerm('')}>reset</button>
+        <select
+          className="filter-select"
+          value={selectedSaleCat}
+          onChange={(e) => setSelectedSaleCat(e.target.value)}
+        >
+          <option value="All">Filter Sale Cat</option>
+          <option value="Customer">Customer</option>
+          <option value="Internal">Internal</option>
+          <option value="Warranty">Warranty</option>
+        </select>
+        <select
+          className="filter-select"
+          value={selectedMake}
+          onChange={(e) => setSelectedMake(e.target.value)}
+        >
+          <option value="All">Filter Acctg Makes</option>
+          {(makeOptions.length > 0 ? makeOptions : ['CY', 'HY', 'GM', 'KI', 'SK']).map((m) => (
+            <option key={m} value={m}>{m}</option>
+          ))}
+        </select>
+        <button
+          className="btn-secondary"
+          onClick={() => {
+            setDateFrom('');
+            setDateTo('');
+            setSelectedDept('All');
+            setSelectedSaleCat('All');
+            setSelectedMake('All');
+            setSearchTerm('');
+          }}
+        >
+          reset
+        </button>
         <button
           className="btn-secondary"
           type="button"
@@ -344,8 +505,8 @@ export default function AdvisorReportsPage() {
                     className="btn-secondary"
                     onClick={() => {
                       const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual', 'Act v Mth Target'];
-                      const rows = dailyRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual, r.actVsMthTarget]);
-                      handleExportSimple('csv', 'Daily_Gross_Tracker_Oct_2026', headers, rows);
+                      const rows = filteredDailyRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual, r.actVsMthTarget]);
+                      handleExportSimple('csv', `Daily_Gross_Tracker_${periodSlug}`, headers, rows);
                     }}
                   >
                     📥 Download CSV
@@ -354,8 +515,8 @@ export default function AdvisorReportsPage() {
                     className="btn-secondary"
                     onClick={() => {
                       const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual', 'Act v Mth Target'];
-                      const rows = dailyRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual, r.actVsMthTarget]);
-                      handleExportSimple('xls', 'Daily_Gross_Tracker_Oct_2026', headers, rows);
+                      const rows = filteredDailyRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual, r.actVsMthTarget]);
+                      handleExportSimple('xls', `Daily_Gross_Tracker_${periodSlug}`, headers, rows);
                     }}
                   >
                     📊 Download XLS
@@ -423,7 +584,7 @@ export default function AdvisorReportsPage() {
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>Projected EOM Gross Profit</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right' }}>
                             <span style={{ backgroundColor: '#38a169', color: '#fff', padding: '2px 6px', borderRadius: '3px', fontWeight: 700, fontSize: '11px' }}>
-                              ${(summary.projectedEomGrossProfit ?? 0).toLocaleString()}
+                              ${effProjGp.toLocaleString()}
                             </span>
                           </td>
                         </tr>
@@ -431,14 +592,14 @@ export default function AdvisorReportsPage() {
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>MTD Daily Average GP</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right' }}>
                             <span style={{ backgroundColor: '#38a169', color: '#fff', padding: '2px 6px', borderRadius: '3px', fontWeight: 700, fontSize: '11px' }}>
-                              ${(summary.mtdDailyAverageGp ?? 0).toLocaleString()}
+                              ${effAvgGp.toLocaleString()}
                             </span>
                           </td>
                         </tr>
                         <tr>
                           <td style={{ padding: '5px 8px', color: '#4a5568' }}>Required Daily GP to Target</td>
                           <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
-                            ${(summary.requiredDailyGpToTarget ?? 0).toLocaleString()}
+                            ${effReqDailyGp.toLocaleString()}
                           </td>
                         </tr>
                       </tbody>
@@ -473,15 +634,15 @@ export default function AdvisorReportsPage() {
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Days Traded</td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{summary.daysTraded ?? 0}</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{effDaysTraded}</td>
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Total Work Days</td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{summary.totalWorkDays ?? 0}</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{totalWorkDays}</td>
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Days Traded % of Target</td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{summary.daysTradedPercentOfTarget ?? 0}%</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{effDaysPct}%</td>
                           </tr>
                           <tr>
                             <td style={{ padding: '5px 8px', color: '#4a5568' }}>Act Daily Gross Target</td>
@@ -492,7 +653,12 @@ export default function AdvisorReportsPage() {
                         </tbody>
                       </table>
                       <div style={{ marginTop: '6px', fontSize: '11px', color: '#4a5568', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <input type="checkbox" id="includeToday" />
+                        <input
+                          type="checkbox"
+                          id="includeToday"
+                          checked={includeToday}
+                          onChange={(e) => setIncludeToday(e.target.checked)}
+                        />
                         <label htmlFor="includeToday" style={{ cursor: 'pointer' }}>Include today in days traded</label>
                       </div>
                     </div>
@@ -512,7 +678,7 @@ export default function AdvisorReportsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {dailyRecords.map((r: any, idx: number) => {
+                        {filteredDailyRecords.map((r: any, idx: number) => {
                           const isHols = r.isHoliday || r.dailyActual === '-';
                           const hasActVsDaily = r.actVsDailyTarget && r.actVsDailyTarget !== '-' && r.actVsDailyTarget !== '';
                           const hasActVsMth = r.actVsMthTarget && r.actVsMthTarget !== '-' && r.actVsMthTarget !== '';
@@ -587,12 +753,13 @@ export default function AdvisorReportsPage() {
 
                       {/* Cumulative Line */}
                       {(() => {
-                        const validPoints = dailyRecords
+                        const validPoints = filteredDailyRecords
                           .map((r: any, i: number) => {
                             if (r.isHoliday || !r.mtdActual || r.mtdActual === '-') return null;
                             const num = parseFloat(String(r.mtdActual).replace(/,/g, ''));
                             if (isNaN(num)) return null;
-                            const x = 55 + (i / (dailyRecords.length - 1)) * 430;
+                            const denom = Math.max(1, filteredDailyRecords.length - 1);
+                            const x = filteredDailyRecords.length === 1 ? 270 : 55 + (i / denom) * 430;
                             const y = 280 - (num / 600000) * 240;
                             return { x, y, num };
                           })
@@ -644,8 +811,8 @@ export default function AdvisorReportsPage() {
                     className="btn-secondary"
                     onClick={() => {
                       const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual'];
-                      const rows = dailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
-                      handleExportSimple('csv', 'Daily_Labour_Tracker_Oct_2026', headers, rows);
+                      const rows = filteredDailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
+                      handleExportSimple('csv', `Daily_Labour_Tracker_${periodSlug}`, headers, rows);
                     }}
                   >
                     📥 Download CSV
@@ -654,8 +821,8 @@ export default function AdvisorReportsPage() {
                     className="btn-secondary"
                     onClick={() => {
                       const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual'];
-                      const rows = dailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
-                      handleExportSimple('xls', 'Daily_Labour_Tracker_Oct_2026', headers, rows);
+                      const rows = filteredDailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
+                      handleExportSimple('xls', `Daily_Labour_Tracker_${periodSlug}`, headers, rows);
                     }}
                   >
                     📊 Download XLS
@@ -690,7 +857,7 @@ export default function AdvisorReportsPage() {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
                     <span style={{ color: '#4a5568' }}>Projected EOM Labour GP:</span>
-                    <span className="badge badge-green">${(labourSummary.projectedEomLabourGp ?? 0).toLocaleString()}</span>
+                    <span className="badge badge-green">${effLabProj.toLocaleString()}</span>
                   </div>
                 </div>
 
@@ -698,11 +865,11 @@ export default function AdvisorReportsPage() {
                 <div className="report-card" style={{ padding: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>MTD Daily Average Labour GP:</span>
-                    <span className="badge badge-green">${(labourSummary.mtdDailyAverageLabourGp ?? 0).toLocaleString()}</span>
+                    <span className="badge badge-green">${effLabAvg.toLocaleString()}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>Required Daily Labour GP to Target:</span>
-                    <span className="badge badge-green">${(labourSummary.requiredDailyLabourGpToTarget ?? 0).toLocaleString()}</span>
+                    <span className="badge badge-green">${effLabReq.toLocaleString()}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
                     <span style={{ color: '#4a5568' }}>Labour Daily Gross Target:</span>
@@ -714,15 +881,15 @@ export default function AdvisorReportsPage() {
                 <div className="report-card" style={{ padding: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>Days Traded:</span>
-                    <strong>{labourSummary.daysTraded || 13}</strong>
+                    <strong>{effDaysTraded}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>Total Work Days:</span>
-                    <strong>{labourSummary.totalWorkDays || 22}</strong>
+                    <strong>{totalWorkDays}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
                     <span style={{ color: '#4a5568' }}>Days Traded % of Target:</span>
-                    <strong>{labourSummary.daysTradedPercentOfTarget || 59.1}%</strong>
+                    <strong>{effDaysPct}%</strong>
                   </div>
                 </div>
               </div>
@@ -741,7 +908,7 @@ export default function AdvisorReportsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {dailyLabourRecords.map((r: any) => (
+                      {filteredDailyLabourRecords.map((r: any) => (
                         <tr key={r.date}>
                           <td style={{ fontWeight: 600 }}>{r.date}</td>
                           <td className="text-right">${r.dailyActual.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
@@ -782,9 +949,10 @@ export default function AdvisorReportsPage() {
                         fill="none"
                         stroke="#0d9488"
                         strokeWidth="3"
-                        points={dailyLabourRecords
+                        points={filteredDailyLabourRecords
                           .map((r: any, i: number) => {
-                            const x = 60 + (i / (dailyLabourRecords.length - 1)) * 420;
+                            const denom = Math.max(1, filteredDailyLabourRecords.length - 1);
+                            const x = filteredDailyLabourRecords.length === 1 ? 270 : 60 + (i / denom) * 420;
                             const y = 260 - (r.mtdActual / 600000) * 220;
                             return `${x},${y}`;
                           })
@@ -792,8 +960,9 @@ export default function AdvisorReportsPage() {
                       />
 
                       {/* Line Points */}
-                      {dailyLabourRecords.map((r: any, i: number) => {
-                        const x = 60 + (i / (dailyLabourRecords.length - 1)) * 420;
+                      {filteredDailyLabourRecords.map((r: any, i: number) => {
+                        const denom = Math.max(1, filteredDailyLabourRecords.length - 1);
+                        const x = filteredDailyLabourRecords.length === 1 ? 270 : 60 + (i / denom) * 420;
                         const y = 260 - (r.mtdActual / 600000) * 220;
                         return (
                           <circle
@@ -1232,7 +1401,7 @@ export default function AdvisorReportsPage() {
           {data?.invoiceData && (
             <InvoiceDataTable
               columns={data.invoiceData.columns}
-              rows={data.invoiceData.rows}
+              rows={filteredInvoiceRows}
             />
           )}
         </>
