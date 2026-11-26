@@ -6,19 +6,27 @@ import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 import { API_BASE_URL } from '@/lib/api';
 
+const NON_PROD_ACTIVITY_COLS = [
+  { key: 'cleaning', label: 'CLEANING' },
+  { key: 'roadTest', label: 'ROAD TEST' },
+  { key: 'training', label: 'TRAINING' },
+  { key: 'office', label: 'OFFICE' },
+  { key: 'ss', label: 'SS (NO DESC)' },
+] as const;
+
 export default function NonProdPage() {
-  const { dealerId, dealerName } = useDealer();
+  const { dealerId, dealerName, isGroup } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState('');
   const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
   const [expandedHours, setExpandedHours] = useState<Record<string, boolean>>({
-    'Booran Cheltenham': false,
-    'Cranbourne Hyundai & Chery': false,
+    'Booran Cheltenham': true,
+    'Cranbourne Hyundai & Chery': true,
   });
   const [expandedDollars, setExpandedDollars] = useState<Record<string, boolean>>({
-    'Booran Cheltenham': false,
-    'Cranbourne Hyundai & Chery': false,
+    'Booran Cheltenham': true,
+    'Cranbourne Hyundai & Chery': true,
   });
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -50,7 +58,20 @@ export default function NonProdPage() {
 
   const tableHours = data?.tableHours || [];
   const tableDollars = data?.tableDollars || [];
-  const techDetails = data?.techDetails || [];
+  const techDetails = [...(data?.techDetails || [])].sort(
+    (a: any, b: any) =>
+      (Number(a.id) || 0) - (Number(b.id) || 0) ||
+      String(a.id || '').localeCompare(String(b.id || ''))
+  );
+  const hoursTotalRow = tableHours.find((r: any) => r.isTotal);
+  const dollarsTotalRow = tableDollars.find((r: any) => r.isTotal);
+  const visibleCols = NON_PROD_ACTIVITY_COLS.filter(
+    (col) =>
+      (hoursTotalRow?.[col.key] || 0) > 0 ||
+      (dollarsTotalRow?.[col.key] || 0) > 0 ||
+      techDetails.some((t: any) => (t.hours?.[col.key] || 0) > 0 || (t.dollars?.[col.key] || 0) > 0)
+  );
+  const activeCols = visibleCols.length > 0 ? visibleCols : [...NON_PROD_ACTIVITY_COLS];
 
   const hoursPieData: PieSliceData[] = useMemo(() => {
     if (data?.hoursPie && data.hoursPie.length > 0) return data.hoursPie;
@@ -104,51 +125,67 @@ export default function NonProdPage() {
   const handleExport = (type: 'csv' | 'xls') => {
     if (!data) return;
     const headers = [
-      'Location / Tech Name',
+      'Tech No',
+      !isGroup ? 'Tech Name' : 'Location / Tech Name',
       'Classification',
       'Allocation',
-      'CLEANING (Hrs)',
-      'TRAINING (Hrs)',
-      'ROAD TEST (Hrs)',
-      'OFFICE (Hrs)',
-      'SS (NO DESC) (Hrs)',
+      ...activeCols.map((col) => `${col.label} (Hrs)`),
       'Total Hours',
-      'Total Dollars ($)'
+      'Total Dollars ($)',
     ];
 
     const rows: (string | number)[][] = [];
 
-    tableHours.forEach((row: any) => {
-      const dRow = tableDollars.find((d: any) => d.location === row.location);
-      rows.push([
-        row.location,
-        '—',
-        '—',
-        row.cleaning?.toFixed(2) ?? '0.00',
-        row.training?.toFixed(2) ?? '0.00',
-        row.roadTest?.toFixed(2) ?? '0.00',
-        row.office?.toFixed(2) ?? '0.00',
-        row.ss?.toFixed(2) ?? '0.00',
-        row.total?.toFixed(2) ?? '0.00',
-        dRow?.total ? dRow.total.toFixed(2) : '0.00',
-      ]);
-
-      const techsForLoc = techDetails.filter((t: any) => t.location === row.location);
-      techsForLoc.forEach((tech: any) => {
+    if (!isGroup) {
+      techDetails.forEach((tech: any) => {
         rows.push([
-          `   ${tech.id} - ${tech.name}`,
+          tech.id || '—',
+          tech.name || '—',
           tech.classification || '—',
           tech.allocation || '—',
-          tech.hours?.cleaning?.toFixed(2) || '0.00',
-          tech.hours?.training?.toFixed(2) || '0.00',
-          tech.hours?.roadTest?.toFixed(2) || '0.00',
-          tech.hours?.office?.toFixed(2) || '0.00',
-          tech.hours?.ss?.toFixed(2) || '0.00',
-          tech.hours?.total?.toFixed(2) || '0.00',
-          tech.dollars?.total?.toFixed(2) || '0.00',
+          ...activeCols.map((col) => (tech.hours?.[col.key] ?? 0).toFixed(2)),
+          (tech.hours?.total ?? 0).toFixed(2),
+          (tech.dollars?.total ?? 0).toFixed(2),
         ]);
       });
-    });
+      if (hoursTotalRow) {
+        rows.push([
+          '',
+          'Total',
+          '—',
+          '—',
+          ...activeCols.map((col) => (hoursTotalRow[col.key] ?? 0).toFixed(2)),
+          (hoursTotalRow.total ?? 0).toFixed(2),
+          (dollarsTotalRow?.total ?? 0).toFixed(2),
+        ]);
+      }
+    } else {
+      tableHours.forEach((row: any) => {
+        const dRow = tableDollars.find((d: any) => d.location === row.location);
+        rows.push([
+          '',
+          row.location,
+          '—',
+          '—',
+          ...activeCols.map((col) => (row[col.key] ?? 0).toFixed(2)),
+          (row.total ?? 0).toFixed(2),
+          dRow?.total ? dRow.total.toFixed(2) : '0.00',
+        ]);
+
+        const techsForLoc = techDetails.filter((t: any) => t.location === row.location);
+        techsForLoc.forEach((tech: any) => {
+          rows.push([
+            tech.id || '—',
+            `   ${tech.name}`,
+            tech.classification || '—',
+            tech.allocation || '—',
+            ...activeCols.map((col) => (tech.hours?.[col.key] ?? 0).toFixed(2)),
+            (tech.hours?.total ?? 0).toFixed(2),
+            (tech.dollars?.total ?? 0).toFixed(2),
+          ]);
+        });
+      });
+    }
 
     const filename = `Non_Prod_Analysis_${dealerId}_${selectedPeriod.replace(/\s+/g, '_')}`;
     if (type === 'csv') {
@@ -253,71 +290,113 @@ export default function NonProdPage() {
             <table className="report-table">
               <thead>
                 <tr>
-                  <th style={{ width: '260px' }}>Location</th>
+                  <th style={{ width: '75px' }}>Tech No</th>
+                  <th style={{ width: '210px' }}>{!isGroup ? 'Tech Name' : 'Location / Tech Name'}</th>
                   <th>Classification</th>
                   <th>Allocation</th>
-                  <th style={{ textAlign: 'right' }}>CLEANING</th>
-                  <th style={{ textAlign: 'right' }}>TRAINING</th>
-                  <th style={{ textAlign: 'right' }}>ROAD TEST</th>
-                  <th style={{ textAlign: 'right' }}>OFFICE</th>
-                  <th style={{ textAlign: 'right' }}>SS (NO DESC)</th>
+                  {activeCols.map((col) => (
+                    <th key={col.key} style={{ textAlign: 'right' }}>{col.label}</th>
+                  ))}
                   <th style={{ textAlign: 'right' }}>Total</th>
                 </tr>
               </thead>
               <tbody>
-                {tableHours.map((row: any) => {
-                  const isExpanded = expandedHours[row.location];
-                  const techsForLoc = techDetails.filter((t: any) => t.location === row.location);
-
-                  return (
-                    <React.Fragment key={row.location}>
-                      <tr
-                        style={{
-                          backgroundColor: row.isTotal ? '#f7fafc' : '#ffffff',
-                          fontWeight: row.isTotal ? 700 : 500,
-                          cursor: !row.isTotal ? 'pointer' : 'default',
-                        }}
-                        onClick={() => !row.isTotal && toggleHoursGroup(row.location)}
-                      >
-                        <td style={{ fontWeight: row.isTotal ? 800 : 600 }}>
-                          {!row.isTotal && (
-                            <span style={{ marginRight: '6px', color: '#4a5568' }}>
-                              {isExpanded ? '▼' : '►'}
-                            </span>
-                          )}
-                          {row.location}
-                        </td>
-                        <td>—</td>
-                        <td>—</td>
-                        <td style={{ textAlign: 'right' }}>{row.cleaning?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{row.training?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{row.roadTest?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{row.office?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{row.ss?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{row.total?.toFixed(2)}</td>
-                      </tr>
-
-                      {/* Expanded Technicians under location */}
-                      {isExpanded &&
-                        techsForLoc.map((tech: any) => (
-                          <tr key={tech.id} style={{ backgroundColor: '#f8fafc', fontSize: '11px' }}>
-                            <td style={{ paddingLeft: '28px', color: '#2d3748' }}>
-                              <span style={{ color: '#718096', marginRight: '6px' }}>{tech.id}</span>
-                              {tech.name}
-                            </td>
-                            <td>{tech.classification}</td>
-                            <td>{tech.allocation}</td>
-                            <td style={{ textAlign: 'right' }}>{tech.hours?.cleaning?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>{tech.hours?.training?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>{tech.hours?.roadTest?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>{tech.hours?.office?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>{tech.hours?.ss?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 600 }}>{tech.hours?.total?.toFixed(2) || '0.00'}</td>
-                          </tr>
+                {!isGroup ? (
+                  <>
+                    {techDetails.map((tech: any) => (
+                      <tr key={tech.id} style={{ backgroundColor: '#ffffff', fontSize: '12px' }}>
+                        <td style={{ color: '#4a5568' }}>{tech.id}</td>
+                        <td style={{ fontWeight: 500, color: '#1a202c' }}>{tech.name}</td>
+                        <td>{tech.classification}</td>
+                        <td>{tech.allocation}</td>
+                        {activeCols.map((col) => (
+                          <td key={col.key} style={{ textAlign: 'right' }}>
+                            {(tech.hours?.[col.key] ?? 0).toFixed(2)}
+                          </td>
                         ))}
-                    </React.Fragment>
-                  );
-                })}
+                        <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                          {(tech.hours?.total ?? 0).toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                    {hoursTotalRow && (
+                      <tr style={{ backgroundColor: '#f7fafc', fontWeight: 700 }}>
+                        <td colSpan={4} style={{ textAlign: 'center', fontWeight: 800 }}>Total</td>
+                        {activeCols.map((col) => (
+                          <td key={col.key} style={{ textAlign: 'right' }}>
+                            {(hoursTotalRow[col.key] ?? 0).toFixed(2)}
+                          </td>
+                        ))}
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                          {(hoursTotalRow.total ?? 0).toFixed(2)}
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                ) : (
+                  tableHours.map((row: any) => {
+                    const isExpanded = expandedHours[row.location] ?? true;
+                    const techsForLoc = techDetails.filter((t: any) => t.location === row.location);
+
+                    return (
+                      <React.Fragment key={row.location}>
+                        <tr
+                          style={{
+                            backgroundColor: row.isTotal ? '#f7fafc' : '#ffffff',
+                            fontWeight: row.isTotal ? 700 : 500,
+                            cursor: !row.isTotal ? 'pointer' : 'default',
+                          }}
+                          onClick={() => !row.isTotal && toggleHoursGroup(row.location)}
+                        >
+                          {row.isTotal ? (
+                            <td colSpan={4} style={{ fontWeight: 800 }}>{row.location}</td>
+                          ) : (
+                            <>
+                              <td></td>
+                              <td style={{ fontWeight: 600 }}>
+                                <span style={{ marginRight: '6px', color: '#4a5568' }}>
+                                  {isExpanded ? '▼' : '►'}
+                                </span>
+                                {row.location}
+                              </td>
+                              <td>—</td>
+                              <td>—</td>
+                            </>
+                          )}
+                          {activeCols.map((col) => (
+                            <td key={col.key} style={{ textAlign: 'right' }}>
+                              {(row[col.key] ?? 0).toFixed(2)}
+                            </td>
+                          ))}
+                          <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                            {(row.total ?? 0).toFixed(2)}
+                          </td>
+                        </tr>
+
+                        {/* Expanded Technicians under location */}
+                        {isExpanded &&
+                          techsForLoc.map((tech: any) => (
+                            <tr key={tech.id} style={{ backgroundColor: '#f8fafc', fontSize: '11px' }}>
+                              <td style={{ color: '#718096' }}>{tech.id}</td>
+                              <td style={{ paddingLeft: '22px', color: '#2d3748', fontWeight: 500 }}>
+                                {tech.name}
+                              </td>
+                              <td>{tech.classification}</td>
+                              <td>{tech.allocation}</td>
+                              {activeCols.map((col) => (
+                                <td key={col.key} style={{ textAlign: 'right' }}>
+                                  {(tech.hours?.[col.key] ?? 0).toFixed(2)}
+                                </td>
+                              ))}
+                              <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                                {(tech.hours?.total ?? 0).toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
+                      </React.Fragment>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -327,71 +406,113 @@ export default function NonProdPage() {
             <table className="report-table">
               <thead>
                 <tr>
-                  <th style={{ width: '260px' }}>Location</th>
+                  <th style={{ width: '75px' }}>Tech No</th>
+                  <th style={{ width: '210px' }}>{!isGroup ? 'Tech Name' : 'Location / Tech Name'}</th>
                   <th>Classification</th>
                   <th>Allocation</th>
-                  <th style={{ textAlign: 'right' }}>CLEANING</th>
-                  <th style={{ textAlign: 'right' }}>TRAINING</th>
-                  <th style={{ textAlign: 'right' }}>ROAD TEST</th>
-                  <th style={{ textAlign: 'right' }}>OFFICE</th>
-                  <th style={{ textAlign: 'right' }}>SS (NO DESC)</th>
+                  {activeCols.map((col) => (
+                    <th key={col.key} style={{ textAlign: 'right' }}>{col.label}</th>
+                  ))}
                   <th style={{ textAlign: 'right' }}>Total</th>
                 </tr>
               </thead>
               <tbody>
-                {tableDollars.map((row: any) => {
-                  const isExpanded = expandedDollars[row.location];
-                  const techsForLoc = techDetails.filter((t: any) => t.location === row.location);
-
-                  return (
-                    <React.Fragment key={row.location}>
-                      <tr
-                        style={{
-                          backgroundColor: row.isTotal ? '#f7fafc' : '#ffffff',
-                          fontWeight: row.isTotal ? 700 : 500,
-                          cursor: !row.isTotal ? 'pointer' : 'default',
-                        }}
-                        onClick={() => !row.isTotal && toggleDollarsGroup(row.location)}
-                      >
-                        <td style={{ fontWeight: row.isTotal ? 800 : 600 }}>
-                          {!row.isTotal && (
-                            <span style={{ marginRight: '6px', color: '#4a5568' }}>
-                              {isExpanded ? '▼' : '►'}
-                            </span>
-                          )}
-                          {row.location}
-                        </td>
-                        <td>—</td>
-                        <td>—</td>
-                        <td style={{ textAlign: 'right' }}>${row.cleaning?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>${row.training?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>${row.roadTest?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>${row.office?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>${row.ss?.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700 }}>${row.total?.toFixed(2)}</td>
-                      </tr>
-
-                      {/* Expanded Technicians under location */}
-                      {isExpanded &&
-                        techsForLoc.map((tech: any) => (
-                          <tr key={tech.id} style={{ backgroundColor: '#f8fafc', fontSize: '11px' }}>
-                            <td style={{ paddingLeft: '28px', color: '#2d3748' }}>
-                              <span style={{ color: '#718096', marginRight: '6px' }}>{tech.id}</span>
-                              {tech.name}
-                            </td>
-                            <td>{tech.classification}</td>
-                            <td>{tech.allocation}</td>
-                            <td style={{ textAlign: 'right' }}>${tech.dollars?.cleaning?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>${tech.dollars?.training?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>${tech.dollars?.roadTest?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>${tech.dollars?.office?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right' }}>${tech.dollars?.ss?.toFixed(2) || '0.00'}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 600 }}>${tech.dollars?.total?.toFixed(2) || '0.00'}</td>
-                          </tr>
+                {!isGroup ? (
+                  <>
+                    {techDetails.map((tech: any) => (
+                      <tr key={tech.id} style={{ backgroundColor: '#ffffff', fontSize: '12px' }}>
+                        <td style={{ color: '#4a5568' }}>{tech.id}</td>
+                        <td style={{ fontWeight: 500, color: '#1a202c' }}>{tech.name}</td>
+                        <td>{tech.classification}</td>
+                        <td>{tech.allocation}</td>
+                        {activeCols.map((col) => (
+                          <td key={col.key} style={{ textAlign: 'right' }}>
+                            $ {(tech.dollars?.[col.key] ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
                         ))}
-                    </React.Fragment>
-                  );
-                })}
+                        <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                          $ {(tech.dollars?.total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    ))}
+                    {dollarsTotalRow && (
+                      <tr style={{ backgroundColor: '#f7fafc', fontWeight: 700 }}>
+                        <td colSpan={4} style={{ textAlign: 'center', fontWeight: 800 }}>Total</td>
+                        {activeCols.map((col) => (
+                          <td key={col.key} style={{ textAlign: 'right' }}>
+                            $ {(dollarsTotalRow[col.key] ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                        ))}
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                          $ {(dollarsTotalRow.total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                ) : (
+                  tableDollars.map((row: any) => {
+                    const isExpanded = expandedDollars[row.location] ?? true;
+                    const techsForLoc = techDetails.filter((t: any) => t.location === row.location);
+
+                    return (
+                      <React.Fragment key={row.location}>
+                        <tr
+                          style={{
+                            backgroundColor: row.isTotal ? '#f7fafc' : '#ffffff',
+                            fontWeight: row.isTotal ? 700 : 500,
+                            cursor: !row.isTotal ? 'pointer' : 'default',
+                          }}
+                          onClick={() => !row.isTotal && toggleDollarsGroup(row.location)}
+                        >
+                          {row.isTotal ? (
+                            <td colSpan={4} style={{ fontWeight: 800 }}>{row.location}</td>
+                          ) : (
+                            <>
+                              <td></td>
+                              <td style={{ fontWeight: 600 }}>
+                                <span style={{ marginRight: '6px', color: '#4a5568' }}>
+                                  {isExpanded ? '▼' : '►'}
+                                </span>
+                                {row.location}
+                              </td>
+                              <td>—</td>
+                              <td>—</td>
+                            </>
+                          )}
+                          {activeCols.map((col) => (
+                            <td key={col.key} style={{ textAlign: 'right' }}>
+                              $ {(row[col.key] ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                          ))}
+                          <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                            $ {(row.total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+
+                        {/* Expanded Technicians under location */}
+                        {isExpanded &&
+                          techsForLoc.map((tech: any) => (
+                            <tr key={tech.id} style={{ backgroundColor: '#f8fafc', fontSize: '11px' }}>
+                              <td style={{ color: '#718096' }}>{tech.id}</td>
+                              <td style={{ paddingLeft: '22px', color: '#2d3748', fontWeight: 500 }}>
+                                {tech.name}
+                              </td>
+                              <td>{tech.classification}</td>
+                              <td>{tech.allocation}</td>
+                              {activeCols.map((col) => (
+                                <td key={col.key} style={{ textAlign: 'right' }}>
+                                  $ {(tech.dollars?.[col.key] ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                              ))}
+                              <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                                $ {(tech.dollars?.total ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                            </tr>
+                          ))}
+                      </React.Fragment>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>

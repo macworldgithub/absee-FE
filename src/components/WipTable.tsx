@@ -31,15 +31,31 @@ export interface WipTableProps {
   technicians: TechnicianRow[];
   dealerships: DealershipSummary[];
   totals: DealershipSummary;
+  isGroup?: boolean;
+  dealerName?: string;
   searchTerm?: string;
   onSearchChange?: (val: string) => void;
 }
 
-export default function WipTable({ technicians, dealerships, totals, searchTerm: controlledSearch, onSearchChange }: WipTableProps) {
-  // Expansion state for dealerships matching screenshot (collapsed initially)
+const fmtDollar = (v: number) => {
+  const n = Number(v || 0);
+  const abs = Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return n < 0 ? `-$${abs}` : `$${abs}`;
+};
+
+export default function WipTable({
+  technicians,
+  dealerships,
+  totals,
+  isGroup = true,
+  dealerName,
+  searchTerm: controlledSearch,
+  onSearchChange,
+}: WipTableProps) {
+  // Expansion state for dealerships in Group view (expanded by default)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    'Cranbourne Hyundai & Chery': false,
-    'Booran Cheltenham': false,
+    'Cranbourne Hyundai & Chery': true,
+    'Booran Cheltenham': true,
   });
 
   const [localSearch, setLocalSearch] = useState('');
@@ -124,6 +140,10 @@ export default function WipTable({ technicians, dealerships, totals, searchTerm:
     list.sort((a, b) => {
       const valA = a[sortField];
       const valB = b[sortField];
+      if (sortField === 'techNo') {
+        const cmp = (Number(valA) || 0) - (Number(valB) || 0);
+        if (cmp !== 0) return sortAsc ? cmp : -cmp;
+      }
       if (typeof valA === 'number' && typeof valB === 'number') {
         return sortAsc ? valA - valB : valB - valA;
       }
@@ -210,14 +230,18 @@ export default function WipTable({ technicians, dealerships, totals, searchTerm:
             onChange={(e) => setSearchTerm(e.target.value)}
             style={{ width: '280px' }}
           />
-          <button className="btn-secondary" onClick={expandAll}>Expand All [+ ]</button>
-          <button className="btn-secondary" onClick={collapseAll}>Collapse All [-]</button>
+          {isGroup && (
+            <>
+              <button className="btn-secondary" onClick={expandAll}>Expand All [+ ]</button>
+              <button className="btn-secondary" onClick={collapseAll}>Collapse All [-]</button>
+            </>
+          )}
         </div>
 
 
       </div>
 
-      {/* Main Hierarchical Data Table */}
+      {/* Main Hierarchical / Flat Data Table */}
       <div className="table-wrapper">
         <table className="report-table">
           <thead>
@@ -228,7 +252,7 @@ export default function WipTable({ technicians, dealerships, totals, searchTerm:
               <th onClick={() => handleSort('techName')} style={{ cursor: 'pointer' }}>
                 Tech Name {sortField === 'techName' && (sortAsc ? '▲' : '▼')}
               </th>
-              <th>Location</th>
+              {isGroup && <th>Location</th>}
               <th>Classification</th>
               <th className="text-right">Allocation</th>
               <th className="text-right" onClick={() => handleSort('openWipHours')} style={{ cursor: 'pointer' }}>
@@ -252,86 +276,131 @@ export default function WipTable({ technicians, dealerships, totals, searchTerm:
             </tr>
           </thead>
           <tbody>
-            {/* Dealership Groups */}
-            {effectiveDealerships.map((dealer) => {
-              const isExp = expanded[dealer.name] ?? false;
-              const rows = groupedTechs[dealer.name] || [];
+            {!isGroup ? (
+              filteredTechs.map((t) => (
+                <tr key={`${t.techNo}-${t.techName}`}>
+                  <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{t.techNo}</td>
+                  <td style={{ fontWeight: 500 }}>{t.techName}</td>
+                  <td style={{ color: '#4a5568' }}>{t.classification || '—'}</td>
+                  <td className="text-right">{t.allocation ?? 100}%</td>
+                  <td className="text-right">{(t.openWipHours ?? 0).toFixed(2)}</td>
+                  <td className="text-right">{(t.closeWipHours ?? 0).toFixed(2)}</td>
+                  <td
+                    className="text-right"
+                    style={{
+                      fontWeight: 600,
+                      color: (t.change ?? 0) < 0 ? '#e74c3c' : (t.change ?? 0) > 0 ? '#27ae60' : '#4a5568',
+                    }}
+                  >
+                    {(t.change ?? 0) > 0 ? `+${(t.change ?? 0).toFixed(2)}` : (t.change ?? 0).toFixed(2)}
+                  </td>
+                  <td className="text-right" style={{ fontWeight: 600 }}>
+                    {fmtDollar(t.closeWipDollars)}
+                  </td>
+                  <td className="text-right">{(t.unappHours ?? 0).toFixed(2)}</td>
+                  <td
+                    className="text-right"
+                    style={{
+                      color: (t.unappDollars ?? 0) < 0 ? '#e74c3c' : (t.unappDollars ?? 0) > 0 ? '#27ae60' : '#4a5568',
+                    }}
+                  >
+                    {fmtDollar(t.unappDollars)}
+                  </td>
+                </tr>
+              ))
+            ) : (
+              effectiveDealerships.map((dealer) => {
+                const isExp = expanded[dealer.name] ?? true;
+                const rows = groupedTechs[dealer.name] || [];
 
-              return (
-                <React.Fragment key={dealer.name}>
-                  {/* Location Summary Header Row */}
-                  <tr className="group-row" onClick={() => toggleGroup(dealer.name)} style={{ cursor: 'pointer', userSelect: 'none' }}>
-                    <td colSpan={5} style={{ paddingLeft: '14px' }}>
-                      <span className="expand-btn">{isExp ? '−' : '+'}</span>
-                      <strong>{dealer.name}</strong> ({rows.length} technicians)
-                    </td>
-                    <td className="text-right">{(dealer.openWipHours ?? 0).toFixed(2)}</td>
-                    <td className="text-right">{(dealer.closeWipHours ?? 0).toFixed(2)}</td>
-                    <td className="text-right" style={{ color: (dealer.change ?? 0) < 0 ? '#e74c3c' : '#27ae60' }}>
-                      {(dealer.change ?? 0) > 0 ? `+${(dealer.change ?? 0).toFixed(2)}` : (dealer.change ?? 0).toFixed(2)}
-                    </td>
-                    <td className="text-right">${(dealer.closeWipDollars ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                    <td className="text-right">{(dealer.unappHours ?? 0).toFixed(2)}</td>
-                    <td className="text-right" style={{ color: (dealer.unappDollars ?? 0) < 0 ? '#e74c3c' : '#27ae60' }}>
-                      ${(dealer.unappDollars ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
+                return (
+                  <React.Fragment key={dealer.name}>
+                    {/* Location Summary Header Row */}
+                    <tr className="group-row" onClick={() => toggleGroup(dealer.name)} style={{ cursor: 'pointer', userSelect: 'none' }}>
+                      <td colSpan={5} style={{ paddingLeft: '14px' }}>
+                        <span className="expand-btn">{isExp ? '−' : '+'}</span>
+                        <strong>{dealer.name}</strong> ({rows.length} technicians)
+                      </td>
+                      <td className="text-right">{(dealer.openWipHours ?? 0).toFixed(2)}</td>
+                      <td className="text-right">{(dealer.closeWipHours ?? 0).toFixed(2)}</td>
+                      <td className="text-right" style={{ color: (dealer.change ?? 0) < 0 ? '#e74c3c' : '#27ae60' }}>
+                        {(dealer.change ?? 0) > 0 ? `+${(dealer.change ?? 0).toFixed(2)}` : (dealer.change ?? 0).toFixed(2)}
+                      </td>
+                      <td className="text-right">{fmtDollar(dealer.closeWipDollars)}</td>
+                      <td className="text-right">{(dealer.unappHours ?? 0).toFixed(2)}</td>
+                      <td className="text-right" style={{ color: (dealer.unappDollars ?? 0) < 0 ? '#e74c3c' : (dealer.unappDollars ?? 0) > 0 ? '#27ae60' : '#4a5568' }}>
+                        {fmtDollar(dealer.unappDollars)}
+                      </td>
+                    </tr>
 
-                  {/* Individual Technicians Under This Dealership */}
-                  {isExp &&
-                    rows.map((t) => (
-                      <tr key={`${t.techNo}-${t.techName}`}>
-                        <td style={{ paddingLeft: '32px', fontFamily: 'monospace', fontWeight: 600 }}>{t.techNo}</td>
-                        <td style={{ fontWeight: 500 }}>{t.techName}</td>
-                        <td style={{ color: '#4a5568' }}>{t.location}</td>
-                        <td style={{ color: '#4a5568' }}>{t.classification || '—'}</td>
-                        <td className="text-right">100%</td>
-                        <td className="text-right">{(t.openWipHours ?? 0).toFixed(2)}</td>
-                        <td className="text-right">{(t.closeWipHours ?? 0).toFixed(2)}</td>
-                        <td
-                          className="text-right"
-                          style={{
-                            fontWeight: 600,
-                            color: (t.change ?? 0) < 0 ? '#e74c3c' : (t.change ?? 0) > 0 ? '#27ae60' : '#4a5568',
-                          }}
-                        >
-                          {(t.change ?? 0) > 0 ? `+${(t.change ?? 0).toFixed(2)}` : (t.change ?? 0).toFixed(2)}
-                        </td>
-                        <td className="text-right" style={{ fontWeight: 600 }}>
-                          ${(t.closeWipDollars ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="text-right">{(t.unappHours ?? 0).toFixed(2)}</td>
-                        <td
-                          className="text-right"
-                          style={{
-                            color: (t.unappDollars ?? 0) < 0 ? '#e74c3c' : (t.unappDollars ?? 0) > 0 ? '#27ae60' : '#4a5568',
-                          }}
-                        >
-                          ${(t.unappDollars ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                    ))}
-                </React.Fragment>
-              );
-            })}
+                    {/* Individual Technicians Under This Dealership */}
+                    {isExp &&
+                      rows.map((t) => (
+                        <tr key={`${t.techNo}-${t.techName}`}>
+                          <td style={{ paddingLeft: '32px', fontFamily: 'monospace', fontWeight: 600 }}>{t.techNo}</td>
+                          <td style={{ fontWeight: 500 }}>{t.techName}</td>
+                          <td style={{ color: '#4a5568' }}>{t.location}</td>
+                          <td style={{ color: '#4a5568' }}>{t.classification || '—'}</td>
+                          <td className="text-right">{t.allocation ?? 100}%</td>
+                          <td className="text-right">{(t.openWipHours ?? 0).toFixed(2)}</td>
+                          <td className="text-right">{(t.closeWipHours ?? 0).toFixed(2)}</td>
+                          <td
+                            className="text-right"
+                            style={{
+                              fontWeight: 600,
+                              color: (t.change ?? 0) < 0 ? '#e74c3c' : (t.change ?? 0) > 0 ? '#27ae60' : '#4a5568',
+                            }}
+                          >
+                            {(t.change ?? 0) > 0 ? `+${(t.change ?? 0).toFixed(2)}` : (t.change ?? 0).toFixed(2)}
+                          </td>
+                          <td className="text-right" style={{ fontWeight: 600 }}>
+                            {fmtDollar(t.closeWipDollars)}
+                          </td>
+                          <td className="text-right">{(t.unappHours ?? 0).toFixed(2)}</td>
+                          <td
+                            className="text-right"
+                            style={{
+                              color: (t.unappDollars ?? 0) < 0 ? '#e74c3c' : (t.unappDollars ?? 0) > 0 ? '#27ae60' : '#4a5568',
+                            }}
+                          >
+                            {fmtDollar(t.unappDollars)}
+                          </td>
+                        </tr>
+                      ))}
+                  </React.Fragment>
+                );
+              })
+            )}
 
             {/* Grand Total Row */}
             {effectiveTotals && (
               <tr className="total-row">
-                <td colSpan={5} style={{ paddingLeft: '20px', fontSize: '13px' }}>
-                  <strong>TOTAL ({effectiveTotals.name || 'Booran Cheltenham Group'})</strong>
-                </td>
+                {!isGroup ? (
+                  <td colSpan={4} style={{ textAlign: 'center', fontSize: '13px' }}>
+                    <strong>Total</strong>
+                  </td>
+                ) : (
+                  <td colSpan={5} style={{ paddingLeft: '20px', fontSize: '13px' }}>
+                    <strong>TOTAL ({dealerName || effectiveTotals.name || 'Booran Cheltenham Group'})</strong>
+                  </td>
+                )}
                 <td className="text-right" style={{ fontSize: '13px' }}>{(effectiveTotals.openWipHours ?? 0).toFixed(2)}</td>
                 <td className="text-right" style={{ fontSize: '13px' }}>{(effectiveTotals.closeWipHours ?? 0).toFixed(2)}</td>
                 <td className="text-right" style={{ fontSize: '13px', color: (effectiveTotals.change ?? 0) < 0 ? '#e74c3c' : '#27ae60' }}>
                   {(effectiveTotals.change ?? 0) > 0 ? `+${(effectiveTotals.change ?? 0).toFixed(2)}` : (effectiveTotals.change ?? 0).toFixed(2)}
                 </td>
                 <td className="text-right" style={{ fontSize: '13px' }}>
-                  ${(effectiveTotals.closeWipDollars ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {fmtDollar(effectiveTotals.closeWipDollars)}
                 </td>
                 <td className="text-right" style={{ fontSize: '13px' }}>{(effectiveTotals.unappHours ?? 0).toFixed(2)}</td>
-                <td className="text-right" style={{ fontSize: '13px', color: '#27ae60' }}>
-                  ${(effectiveTotals.unappDollars ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <td
+                  className="text-right"
+                  style={{
+                    fontSize: '13px',
+                    color: (effectiveTotals.unappDollars ?? 0) < 0 ? '#e74c3c' : (effectiveTotals.unappDollars ?? 0) > 0 ? '#27ae60' : '#4a5568',
+                  }}
+                >
+                  {fmtDollar(effectiveTotals.unappDollars)}
                 </td>
               </tr>
             )}

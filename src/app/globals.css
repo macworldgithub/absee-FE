@@ -179,6 +179,7 @@ button {
 
 /* Page Layout */
 .page-container {
+  width: 100%;
   max-width: 1720px;
   margin: 0 auto;
   padding: 24px 20px 80px 20px;

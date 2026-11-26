@@ -24,7 +24,7 @@ export default function RootLayout({
           <AuthGuard>
             <DealerProvider>
               <Navbar />
-              <main style={{ flex: 1 }}>{children}</main>
+              <main style={{ flex: 1, width: '100%', minWidth: 0 }}>{children}</main>
               <Footer />
             </DealerProvider>
           </AuthGuard>

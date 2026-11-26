@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 import { API_BASE_URL } from '@/lib/api';
@@ -34,6 +34,7 @@ export default function TechnicianPerformancePage() {
 
   // Active hover technician for crosshair synchronization
   const [hoveredTechIndex, setHoveredTechIndex] = useState<number | null>(null);
+  const [availAdjustments, setAvailAdjustments] = useState<Record<string, number>>({});
 
   // Chart Series Visibility Toggles
   const [visibleSeries, setVisibleSeries] = useState({
@@ -48,6 +49,28 @@ export default function TechnicianPerformancePage() {
 
   // Dropdown export state
   const [exportOpen, setExportOpen] = useState(false);
+  const chartContainerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(1160);
+
+  useEffect(() => {
+    const el = chartContainerRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0) {
+        setContainerWidth(Math.max(600, Math.floor(el.clientWidth)));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.floor(entry.contentRect.width);
+        if (w > 0) setContainerWidth(Math.max(600, w));
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [Boolean(data)]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
@@ -97,16 +120,44 @@ export default function TechnicianPerformancePage() {
   const totals = activeSlice?.totals || {};
   const averages = activeSlice?.averages || {};
 
-  // Unified Chart Dimensions & Responsive Centering
-  const chartMargin = { top: 30, right: 40, bottom: 95, left: 60 };
+  // Unified Chart Dimensions & Responsive Sizing
+  const chartMargin = { top: 24, right: 24, bottom: 118, left: 58 };
+  const plotHeight = 250;
+  const svgHeight = chartMargin.top + plotHeight + chartMargin.bottom;
   const numTechs = Math.max(chartTable1.length, chartTable2.length);
-  const chartTotalWidth = Math.max(1200, numTechs * 32);
-  const chartInnerWidth = chartTotalWidth - chartMargin.left - chartMargin.right;
-  const stepX1 = chartTable1.length > 0 ? chartInnerWidth / chartTable1.length : 32;
-  const stepX2 = chartTable2.length > 0 ? chartInnerWidth / chartTable2.length : 32;
+  const minPerTech = numTechs <= 32 ? 36 : 30;
+  const chartTotalWidth = Math.max(containerWidth, numTechs * minPerTech + chartMargin.left + chartMargin.right);
+  const chartInnerWidth = Math.max(200, chartTotalWidth - chartMargin.left - chartMargin.right);
+  const stepX1 = chartTable1.length > 0 ? chartInnerWidth / chartTable1.length : 36;
+  const stepX2 = chartTable2.length > 0 ? chartInnerWidth / chartTable2.length : 36;
 
   const getTechX1 = (i: number) => chartMargin.left + (i + 0.5) * stepX1;
   const getTechX2 = (i: number) => chartMargin.left + (i + 0.5) * stepX2;
+
+  const normalPctVals = chartTable1.flatMap((r: any) =>
+    [r.c?.[1]?.v, r.c?.[2]?.v, r.c?.[3]?.v].filter((v: any) => typeof v === 'number' && v > 0 && v <= 3.0)
+  );
+  const rawMaxPct = Math.max(200, ...normalPctVals.map((v: number) => v * 100));
+  const yMaxPct = Math.min(300, Math.ceil(rawMaxPct / 50) * 50);
+  const pctStep = yMaxPct <= 200 ? 25 : 50;
+  const pctTicks: number[] = [];
+  for (let p = 0; p <= yMaxPct; p += pctStep) pctTicks.push(p);
+  const getY1 = (ratioVal: number) => {
+    const pct = Math.min(yMaxPct, Math.max(0, (ratioVal || 0) * 100));
+    return chartMargin.top + plotHeight - (pct / yMaxPct) * plotHeight;
+  };
+
+  const barVals = chartTable2.flatMap((r: any) => [Number(r.c?.[1]?.v || 0), Number(r.c?.[2]?.v || 0)]);
+  const minBarVal = barVals.length > 0 ? Math.min(0, ...barVals) : 0;
+  const maxBarVal = barVals.length > 0 ? Math.max(0, ...barVals) : 10000;
+  const salesMin = minBarVal < 0 ? Math.floor(minBarVal / 5000) * 5000 : 0;
+  const salesMax = Math.max(10000, Math.ceil((Math.max(0, maxBarVal) * 1.08) / 5000) * 5000);
+  const salesRange = Math.max(5000, salesMax - salesMin);
+  const salesStep = salesRange > 45000 ? 10000 : 5000;
+  const salesTicks: number[] = [];
+  for (let v = salesMin; v <= salesMax; v += salesStep) salesTicks.push(v);
+  const getY2 = (val: number) => chartMargin.top + plotHeight - ((val - salesMin) / salesRange) * plotHeight;
+  const zeroY2 = getY2(0);
 
   // Filtered Chart items based on search
   const filteredTechIndices = useMemo(() => {
@@ -213,7 +264,7 @@ export default function TechnicianPerformancePage() {
   } : null;
 
   return (
-    <div className="page-container" style={{ maxWidth: '1780px' }}>
+    <div className="page-container" style={{ maxWidth: '1600px', width: '100%' }}>
       {/* Title & Help */}
       <div className="report-header" style={{ marginBottom: '14px', position: 'relative' }}>
         <h1 className="report-title">
@@ -419,6 +470,8 @@ export default function TechnicianPerformancePage() {
                 borderRadius: '4px',
                 fontSize: '12px',
                 display: 'flex',
+                flexWrap: 'wrap',
+                maxWidth: '100%',
                 alignItems: 'center',
                 gap: '12px',
                 boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
@@ -482,16 +535,16 @@ export default function TechnicianPerformancePage() {
             </div>
 
             {/* SVG Chart 1 */}
-            <div style={{ overflowX: 'auto', width: '100%', position: 'relative', display: 'flex', justifyContent: 'center' }}>
+            <div ref={chartContainerRef} style={{ overflowX: 'auto', width: '100%', position: 'relative' }}>
               <svg 
                 width={chartTotalWidth} 
-                height={390} 
-                style={{ overflow: 'visible', margin: '0 auto', display: 'block', flexShrink: 0 }}
+                height={svgHeight} 
+                style={{ display: 'block' }}
                 onMouseLeave={() => setHoveredTechIndex(null)}
               >
-                {/* Horizontal Grid lines 0% to 200% */}
-                {[0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200].map((pct) => {
-                  const y = 30 + 260 - (pct / 200) * 260;
+                {/* Horizontal Grid lines 0% to yMaxPct% */}
+                {pctTicks.map((pct) => {
+                  const y = chartMargin.top + plotHeight - (pct / yMaxPct) * plotHeight;
                   const isHundred = pct === 100;
                   return (
                     <g key={pct}>
@@ -515,9 +568,9 @@ export default function TechnicianPerformancePage() {
                 {hoveredTechIndex !== null && (
                   <line
                     x1={getTechX1(hoveredTechIndex)}
-                    y1={30}
+                    y1={chartMargin.top}
                     x2={getTechX1(hoveredTechIndex)}
-                    y2={290}
+                    y2={chartMargin.top + plotHeight}
                     stroke="#4a5568"
                     strokeWidth="1.5"
                     strokeDasharray="3,3"
@@ -533,16 +586,11 @@ export default function TechnicianPerformancePage() {
                       <polyline
                         fill="none"
                         stroke="#3366cc"
-                        strokeWidth="2.5"
+                        strokeWidth="2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         points={chartTable1
-                          .map((r: any, i: number) => {
-                            const x = getTechX1(i);
-                            const val = Math.min(2, Math.max(0, r.c?.[1]?.v || 0));
-                            const y = 30 + 260 - (val / 2) * 260;
-                            return `${x},${y}`;
-                          })
+                          .map((r: any, i: number) => `${getTechX1(i)},${getY1(r.c?.[1]?.v || 0)}`)
                           .join(' ')}
                       />
                     )}
@@ -552,16 +600,11 @@ export default function TechnicianPerformancePage() {
                       <polyline
                         fill="none"
                         stroke="#dc3912"
-                        strokeWidth="2.5"
+                        strokeWidth="2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         points={chartTable1
-                          .map((r: any, i: number) => {
-                            const x = getTechX1(i);
-                            const val = Math.min(2, Math.max(0, r.c?.[2]?.v || 0));
-                            const y = 30 + 260 - (val / 2) * 260;
-                            return `${x},${y}`;
-                          })
+                          .map((r: any, i: number) => `${getTechX1(i)},${getY1(r.c?.[2]?.v || 0)}`)
                           .join(' ')}
                       />
                     )}
@@ -571,16 +614,11 @@ export default function TechnicianPerformancePage() {
                       <polyline
                         fill="none"
                         stroke="#ff9900"
-                        strokeWidth="2.5"
+                        strokeWidth="2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         points={chartTable1
-                          .map((r: any, i: number) => {
-                            const x = getTechX1(i);
-                            const val = Math.min(2, Math.max(0, r.c?.[3]?.v || 0));
-                            const y = 30 + 260 - (val / 2) * 260;
-                            return `${x},${y}`;
-                          })
+                          .map((r: any, i: number) => `${getTechX1(i)},${getY1(r.c?.[3]?.v || 0)}`)
                           .join(' ')}
                       />
                     )}
@@ -588,13 +626,9 @@ export default function TechnicianPerformancePage() {
                     {/* Interactive Circles / Hover Points */}
                     {chartTable1.map((r: any, i: number) => {
                       const x = getTechX1(i);
-                      const prodVal = Math.min(2, Math.max(0, r.c?.[1]?.v || 0));
-                      const effVal = Math.min(2, Math.max(0, r.c?.[2]?.v || 0));
-                      const chargeVal = Math.min(2, Math.max(0, r.c?.[3]?.v || 0));
-
-                      const prodY = 30 + 260 - (prodVal / 2) * 260;
-                      const effY = 30 + 260 - (effVal / 2) * 260;
-                      const chargeY = 30 + 260 - (chargeVal / 2) * 260;
+                      const prodY = getY1(r.c?.[1]?.v || 0);
+                      const effY = getY1(r.c?.[2]?.v || 0);
+                      const chargeY = getY1(r.c?.[3]?.v || 0);
                       const isHovered = hoveredTechIndex === i;
 
                       return (
@@ -606,9 +640,9 @@ export default function TechnicianPerformancePage() {
                           {/* Invisible Full-Column Hover Area */}
                           <rect 
                             x={chartMargin.left + i * stepX1} 
-                            y={30} 
+                            y={chartMargin.top} 
                             width={stepX1} 
-                            height={260} 
+                            height={plotHeight} 
                             fill="transparent" 
                           />
 
@@ -616,30 +650,30 @@ export default function TechnicianPerformancePage() {
                             <circle
                               cx={x}
                               cy={prodY}
-                              r={isHovered ? "6" : "3.5"}
+                              r={isHovered ? "5.5" : "3"}
                               fill="#3366cc"
                               stroke="#ffffff"
-                              strokeWidth={isHovered ? "2.5" : "1.5"}
+                              strokeWidth={isHovered ? "2" : "1.2"}
                             />
                           )}
                           {visibleSeries.efficiency && (
                             <circle
                               cx={x}
                               cy={effY}
-                              r={isHovered ? "6" : "3.5"}
+                              r={isHovered ? "5.5" : "3"}
                               fill="#dc3912"
                               stroke="#ffffff"
-                              strokeWidth={isHovered ? "2.5" : "1.5"}
+                              strokeWidth={isHovered ? "2" : "1.2"}
                             />
                           )}
                           {visibleSeries.chargeEff && (
                             <circle
                               cx={x}
                               cy={chargeY}
-                              r={isHovered ? "6" : "3.5"}
+                              r={isHovered ? "5.5" : "3"}
                               fill="#ff9900"
                               stroke="#ffffff"
-                              strokeWidth={isHovered ? "2.5" : "1.5"}
+                              strokeWidth={isHovered ? "2" : "1.2"}
                             />
                           )}
                         </g>
@@ -648,10 +682,10 @@ export default function TechnicianPerformancePage() {
                   </>
                 )}
 
-                {/* X-axis labels rotated matching screenshot */}
+                {/* X-axis labels rotated cleanly */}
                 {chartTable1.map((r: any, i: number) => {
                   const x = getTechX1(i);
-                  const y = 305;
+                  const y = chartMargin.top + plotHeight + 14;
                   const name = r.c?.[0]?.v || '';
                   const isHovered = hoveredTechIndex === i;
                   const isMatched = searchTerm && name.toLowerCase().includes(searchTerm.toLowerCase());
@@ -661,9 +695,9 @@ export default function TechnicianPerformancePage() {
                       key={i}
                       x={x}
                       y={y}
-                      transform={`rotate(-55, ${x}, ${y})`}
+                      transform={`rotate(-48, ${x}, ${y})`}
                       textAnchor="end"
-                      fontSize={isHovered || isMatched ? "11" : "9.5"}
+                      fontSize={isHovered || isMatched ? "11" : "10"}
                       fill={isHovered ? "#2b6cb0" : isMatched ? "#27ae60" : "#4a5568"}
                       fontWeight={isHovered || isMatched ? "800" : "500"}
                       style={{ cursor: 'pointer', transition: 'all 0.15s ease' }}
@@ -692,17 +726,16 @@ export default function TechnicianPerformancePage() {
             </div>
 
             {/* SVG Chart 2 */}
-            <div style={{ overflowX: 'auto', width: '100%', display: 'flex', justifyContent: 'center' }}>
+            <div style={{ overflowX: 'auto', width: '100%' }}>
               <svg 
                 width={chartTotalWidth} 
-                height={390} 
-                style={{ overflow: 'visible', margin: '0 auto', display: 'block', flexShrink: 0 }}
+                height={svgHeight} 
+                style={{ display: 'block' }}
                 onMouseLeave={() => setHoveredTechIndex(null)}
               >
-                {/* Horizontal Grid lines -$5,000 to $35,000 */}
-                {[-5000, 0, 5000, 10000, 15000, 20000, 25000, 30000, 35000].map((val) => {
-                  const range = 40000;
-                  const y = 30 + 260 - ((val + 5000) / range) * 260;
+                {/* Horizontal Grid lines salesMin to salesMax */}
+                {salesTicks.map((val) => {
+                  const y = getY2(val);
                   const isZero = val === 0;
                   return (
                     <g key={val}>
@@ -725,9 +758,9 @@ export default function TechnicianPerformancePage() {
                 {hoveredTechIndex !== null && (
                   <line
                     x1={getTechX2(hoveredTechIndex)}
-                    y1={30}
+                    y1={chartMargin.top}
                     x2={getTechX2(hoveredTechIndex)}
-                    y2={290}
+                    y2={chartMargin.top + plotHeight}
                     stroke="#4a5568"
                     strokeWidth="1.5"
                     strokeDasharray="3,3"
@@ -738,16 +771,14 @@ export default function TechnicianPerformancePage() {
                 {/* Bars */}
                 {chartTable2.map((r: any, i: number) => {
                   const x = getTechX2(i);
-                  const range = 40000;
-                  const zeroY = 30 + 260 - (5000 / range) * 260;
-
-                  const salesVal = r.c?.[1]?.v || 0;
-                  const gpVal = r.c?.[2]?.v || 0;
-
-                  const salesH = (salesVal / range) * 260;
-                  const gpH = (gpVal / range) * 260;
+                  const salesVal = Number(r.c?.[1]?.v || 0);
+                  const gpVal = Number(r.c?.[2]?.v || 0);
+                  const salesY = getY2(salesVal);
+                  const gpY = getY2(gpVal);
+                  const salesH = Math.abs(salesY - zeroY2);
+                  const gpH = Math.abs(gpY - zeroY2);
                   const isHovered = hoveredTechIndex === i;
-                  const barWidth = Math.max(7, Math.min(14, stepX2 * 0.35));
+                  const barWidth = Math.max(6, Math.min(18, stepX2 * 0.34));
 
                   return (
                     <g 
@@ -758,18 +789,18 @@ export default function TechnicianPerformancePage() {
                       {/* Transparent hit area covering full column */}
                       <rect 
                         x={chartMargin.left + i * stepX2} 
-                        y={30} 
+                        y={chartMargin.top} 
                         width={stepX2} 
-                        height={260} 
+                        height={plotHeight} 
                         fill="transparent" 
                       />
 
                       {/* Sales Bar (Blue) */}
                       <rect
                         x={x - barWidth - 1}
-                        y={salesVal >= 0 ? zeroY - salesH : zeroY}
+                        y={salesVal >= 0 ? salesY : zeroY2}
                         width={barWidth}
-                        height={Math.max(1, Math.abs(salesH))}
+                        height={Math.max(1, salesH)}
                         fill={isHovered ? "#2b6cb0" : "#3366cc"}
                         rx="1"
                         style={{ transition: 'all 0.15s ease' }}
@@ -777,9 +808,9 @@ export default function TechnicianPerformancePage() {
                       {/* GP Bar (Red) */}
                       <rect
                         x={x + 1}
-                        y={gpVal >= 0 ? zeroY - gpH : zeroY}
+                        y={gpVal >= 0 ? gpY : zeroY2}
                         width={barWidth}
-                        height={Math.max(1, Math.abs(gpH))}
+                        height={Math.max(1, gpH)}
                         fill={isHovered ? "#c53030" : "#dc3912"}
                         rx="1"
                         style={{ transition: 'all 0.15s ease' }}
@@ -791,7 +822,7 @@ export default function TechnicianPerformancePage() {
                 {/* X-axis labels */}
                 {chartTable2.map((r: any, i: number) => {
                   const x = getTechX2(i);
-                  const y = 305;
+                  const y = chartMargin.top + plotHeight + 14;
                   const name = r.c?.[0]?.v || '';
                   const isHovered = hoveredTechIndex === i;
                   const isMatched = searchTerm && name.toLowerCase().includes(searchTerm.toLowerCase());
@@ -801,9 +832,9 @@ export default function TechnicianPerformancePage() {
                       key={i}
                       x={x}
                       y={y}
-                      transform={`rotate(-55, ${x}, ${y})`}
+                      transform={`rotate(-48, ${x}, ${y})`}
                       textAnchor="end"
-                      fontSize={isHovered || isMatched ? "11" : "9.5"}
+                      fontSize={isHovered || isMatched ? "11" : "10"}
                       fill={isHovered ? "#2b6cb0" : isMatched ? "#27ae60" : "#4a5568"}
                       fontWeight={isHovered || isMatched ? "800" : "500"}
                       style={{ cursor: 'pointer', transition: 'all 0.15s ease' }}
@@ -846,187 +877,318 @@ export default function TechnicianPerformancePage() {
             </div>
           </div>
 
-          {/* Hierarchical Metrics Table */}
-          <div className="table-wrapper" style={{ boxShadow: '0 2px 5px rgba(0,0,0,0.06)' }}>
-            <table className="report-table" style={{ fontSize: '11.5px' }}>
-              <thead>
-                <tr>
-                  <th style={{ width: '240px' }}>Location</th>
-                  <th>Classification</th>
-                  <th className="text-right">Allocation</th>
-                  <th className="text-right">Attend Hrs</th>
-                  <th className="text-right">WIP Change</th>
-                  <th className="text-right">Avail Hrs</th>
-                  <th className="text-right">Sold Hrs</th>
-                  <th className="text-right">Clock Hrs</th>
-                  <th className="text-right">Non Prod Hrs</th>
-                  <th className="text-right">Un App Hrs</th>
-                  <th className="text-right">Labour Sales</th>
-                  <th className="text-right">Labour GP</th>
-                  <th className="text-right">Lab GP%</th>
-                  <th className="text-right">Docs</th>
-                  <th className="text-right">Productivity</th>
-                  <th className="text-right">Efficiency</th>
-                  <th className="text-right">Charge Eff</th>
-                </tr>
-              </thead>
-              <tbody>
-                {summaries.map((s: any) => {
-                  const isExp = expanded[s.location] ?? false;
-                  let childRows = rawRows.filter((r: any) => 
-                    (r.c?.[2]?.v || '').includes(s.location.includes('Cheltenham') ? 'Cheltenham' : 'Cranbourne')
-                  );
+          {/* Technician Metrics Table (Flat individual view matching ABSee by default, or Consolidated by Dealership) */}
+          {(() => {
+            const visibleFlatRows = rawRows.filter((r: any) => {
+              if (!searchTerm.trim()) return true;
+              const q = searchTerm.toLowerCase();
+              const name = String(r.c?.[1]?.v || '').toLowerCase();
+              const cls = String(r.c?.[3]?.v || '').toLowerCase();
+              const tno = String(r.c?.[0]?.f || r.c?.[0]?.v || '').toLowerCase();
+              const loc = String(r.c?.[2]?.v || '').toLowerCase();
+              return name.includes(q) || cls.includes(q) || tno.includes(q) || loc.includes(q);
+            });
 
-                  if (searchTerm.trim()) {
-                    childRows = childRows.filter((r: any) => 
-                      (r.c?.[1]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                      (r.c?.[3]?.v || '').toLowerCase().includes(searchTerm.toLowerCase())
-                    );
-                  }
+            const totalAvailAdj = visibleFlatRows.reduce((sum: number, r: any) => {
+              const key = `${r.c?.[2]?.v || ''}::${r.c?.[0]?.f || r.c?.[0]?.v || ''}`;
+              return sum + (availAdjustments[key] || 0);
+            }, 0);
 
-                  return (
-                    <React.Fragment key={s.location}>
-                      {/* Dealership Subtotal Row matching screenshot */}
-                      <tr 
-                        className="group-row" 
-                        onClick={() => toggleGroup(s.location)}
-                        style={{ cursor: 'pointer', transition: 'background-color 0.15s ease' }}
-                      >
-                        <td style={{ fontWeight: 700, display: 'flex', alignItems: 'center' }}>
-                          <span className="expand-btn">{isExp ? '−' : '+'}</span>
-                          {s.location}
-                        </td>
-                        <td>—</td>
-                        <td className="text-right">—</td>
-                        <td className="text-right">{s.attendHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                        <td className="text-right" style={{ color: s.wipChange < 0 ? '#c53030' : 'inherit' }}>
-                          {s.wipChange.toFixed(2)}
-                        </td>
-                        <td className="text-right">{s.availHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                        <td className="text-right">{s.soldHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                        <td className="text-right">{s.clockHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                        <td className="text-right">{s.nonProdHrs.toFixed(2)}</td>
-                        <td className="text-right" style={{ color: s.unappHrs < 0 ? '#c53030' : 'inherit' }}>
-                          {s.unappHrs.toFixed(2)}
-                        </td>
-                        <td className="text-right" style={{ fontWeight: 700 }}>
-                          $ {s.labourSales.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="text-right" style={{ fontWeight: 700 }}>
-                          $ {s.labourGP.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="text-right" style={{ fontWeight: 700 }}>{s.labGPPercent.toFixed(2)} %</td>
-                        <td className="text-right">{s.docs.toLocaleString()}</td>
-                        <td className="text-right" style={{ fontWeight: 700, color: s.productivity >= 97.64 ? '#27ae60' : 'inherit' }}>
-                          {s.productivity.toFixed(2)} %
-                        </td>
-                        <td className="text-right" style={{ fontWeight: 700 }}>{s.efficiency.toFixed(2)} %</td>
-                        <td className="text-right" style={{ fontWeight: 700 }}>{s.chargeEff.toFixed(2)} %</td>
-                      </tr>
+            const adjTotalAvail = (totals.availHrs || 0) + totalAvailAdj;
+            const adjTotalUnapp = (totals.unappHrs || 0) + totalAvailAdj;
+            const adjTotalProd = adjTotalAvail > 0 ? ((totals.clockHrs || 0) / adjTotalAvail) * 100 : 0;
+            const adjTotalChgEff = adjTotalAvail > 0 ? ((totals.soldHrs || 0) / adjTotalAvail) * 100 : 0;
+            const techDenominator = Math.max(1, visibleFlatRows.length);
+            const adjAvgAvail = adjTotalAvail / techDenominator;
+            const adjAvgUnapp = adjTotalUnapp / techDenominator;
 
-                      {/* Expandable Technicians with full breakdown */}
-                      {isExp &&
-                        childRows.map((r: any, idx: number) => {
-                          const techName = r.c?.[1]?.v;
-                          const techId = r.c?.[0]?.f || r.c?.[0]?.v;
-                          const classification = r.c?.[3]?.v || '—';
-                          const isHighlighted = searchTerm && techName.toLowerCase().includes(searchTerm.toLowerCase());
+            return (
+              <div className="table-wrapper" style={{ boxShadow: '0 2px 5px rgba(0,0,0,0.06)' }}>
+                <table className="report-table" style={{ fontSize: '11.5px' }}>
+                  <thead>
+                    <tr>
+                      {!showConsolidated ? (
+                        <>
+                          <th>Tech No</th>
+                          <th>Tech Name</th>
+                          <th>Location</th>
+                        </>
+                      ) : (
+                        <th style={{ width: '240px' }}>Location</th>
+                      )}
+                      <th>Classification</th>
+                      <th className="text-right">Allocation</th>
+                      <th className="text-right">Attend Hrs</th>
+                      <th className="text-right">WIP Change</th>
+                      <th className="text-right">Avail Hrs</th>
+                      <th className="text-right">Sold Hrs</th>
+                      <th className="text-right">Clock Hrs</th>
+                      <th className="text-right">Non Prod Hrs</th>
+                      <th className="text-right">Un App Hrs</th>
+                      <th className="text-right">Labour Sales</th>
+                      <th className="text-right">Labour GP</th>
+                      <th className="text-right">Lab GP%</th>
+                      <th className="text-right">Docs</th>
+                      <th className="text-right">Productivity</th>
+                      <th className="text-right">Efficiency</th>
+                      <th className="text-right">Charge Eff</th>
+                      {!showConsolidated && <th className="text-right">Avail Hrs Adjust</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {!showConsolidated ? (
+                      visibleFlatRows.map((r: any, idx: number) => {
+                        const techId = String(r.c?.[0]?.f || r.c?.[0]?.v || '');
+                        const techName = String(r.c?.[1]?.v || '');
+                        const loc = String(r.c?.[2]?.v || '');
+                        const classification = String(r.c?.[3]?.v || 'Technician');
+                        const rowKey = `${loc}::${techId}`;
+                        const adj = availAdjustments[rowKey] || 0;
+                        const attend = Number(r.c?.[5]?.v || 0);
+                        const wipChg = Number(r.c?.[6]?.v || 0);
+                        const avail = Number(r.c?.[7]?.v || 0) + adj;
+                        const sold = Number(r.c?.[8]?.v || 0);
+                        const clock = Number(r.c?.[9]?.v || 0);
+                        const nonProd = Number(r.c?.[10]?.v || 0);
+                        const unapp = Number(r.c?.[11]?.v || 0) + adj;
+                        const prodPct = adj !== 0 ? (avail > 0 ? (clock / avail) * 100 : 0) : null;
+                        const chgEffPct = adj !== 0 ? (avail > 0 ? (sold / avail) * 100 : 0) : null;
+                        const isHighlighted = searchTerm && techName.toLowerCase().includes(searchTerm.toLowerCase());
 
-                          return (
-                            <tr 
-                              key={idx} 
-                              style={{ 
-                                backgroundColor: isHighlighted ? '#f0fff4' : idx % 2 === 0 ? '#ffffff' : '#f8fafc',
-                                transition: 'background-color 0.15s ease'
-                              }}
+                        return (
+                          <tr
+                            key={`${rowKey}-${idx}`}
+                            style={{
+                              backgroundColor: isHighlighted ? '#f0fff4' : idx % 2 === 0 ? '#ffffff' : '#f8fafc',
+                              transition: 'background-color 0.15s ease',
+                            }}
+                          >
+                            <td style={{ fontWeight: 600, color: '#4a5568' }}>{techId}</td>
+                            <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{techName}</td>
+                            <td style={{ color: '#4a5568', whiteSpace: 'nowrap' }}>{loc}</td>
+                            <td style={{ color: '#4a5568', whiteSpace: 'nowrap' }}>{classification}</td>
+                            <td className="text-right">{r.c?.[4]?.f || '100%'}</td>
+                            <td className="text-right">{attend.toFixed(2)}</td>
+                            <td className="text-right" style={{ color: wipChg < 0 ? '#c53030' : 'inherit' }}>
+                              {wipChg.toFixed(2)}
+                            </td>
+                            <td className="text-right" style={{ fontWeight: adj !== 0 ? 700 : 400 }}>{avail.toFixed(2)}</td>
+                            <td className="text-right">{sold.toFixed(2)}</td>
+                            <td className="text-right">{clock.toFixed(2)}</td>
+                            <td className="text-right">{nonProd.toFixed(2)}</td>
+                            <td className="text-right" style={{ color: unapp < 0 ? '#c53030' : 'inherit' }}>
+                              {unapp.toFixed(2)}
+                            </td>
+                            <td className="text-right" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{r.c?.[12]?.f ?? '—'}</td>
+                            <td className="text-right" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{r.c?.[13]?.f ?? '—'}</td>
+                            <td className="text-right">{r.c?.[14]?.f ?? '—'}</td>
+                            <td className="text-right">{r.c?.[15]?.v ?? '—'}</td>
+                            <td className="text-right">{prodPct !== null ? `${prodPct.toFixed(2)} %` : (r.c?.[16]?.f ?? '—')}</td>
+                            <td className="text-right">{r.c?.[17]?.f ?? '—'}</td>
+                            <td className="text-right">{chgEffPct !== null ? `${chgEffPct.toFixed(2)} %` : (r.c?.[18]?.f ?? '—')}</td>
+                            <td className="text-right">
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <input
+                                  type="number"
+                                  step="0.25"
+                                  value={adj}
+                                  onChange={(e) => {
+                                    const val = parseFloat(e.target.value);
+                                    setAvailAdjustments((prev) => ({
+                                      ...prev,
+                                      [rowKey]: Number.isFinite(val) ? val : 0,
+                                    }));
+                                  }}
+                                  style={{
+                                    width: '54px',
+                                    textAlign: 'right',
+                                    padding: '2px 4px',
+                                    fontSize: '11px',
+                                    border: '1px solid #cbd5e0',
+                                    borderRadius: '3px',
+                                  }}
+                                />
+                                {adj !== 0 && (
+                                  <button
+                                    type="button"
+                                    title="Reset adjustment"
+                                    onClick={() =>
+                                      setAvailAdjustments((prev) => {
+                                        const next = { ...prev };
+                                        delete next[rowKey];
+                                        return next;
+                                      })
+                                    }
+                                    style={{
+                                      border: 'none',
+                                      background: 'transparent',
+                                      color: '#dc2626',
+                                      fontWeight: 800,
+                                      cursor: 'pointer',
+                                      fontSize: '12px',
+                                      lineHeight: 1,
+                                    }}
+                                  >
+                                    ✕
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      summaries.map((s: any) => {
+                        const isExp = expanded[s.location] ?? false;
+                        const childRows = visibleFlatRows.filter((r: any) =>
+                          (r.c?.[2]?.v || '').includes(s.location.includes('Cheltenham') ? 'Cheltenham' : 'Cranbourne'),
+                        );
+
+                        return (
+                          <React.Fragment key={s.location}>
+                            <tr
+                              className="group-row"
+                              onClick={() => toggleGroup(s.location)}
+                              style={{ cursor: 'pointer', transition: 'background-color 0.15s ease' }}
                             >
-                              <td style={{ paddingLeft: '32px' }}>
-                                <strong>{techName}</strong> <span style={{ color: '#718096', fontSize: '11px' }}>({techId})</span>
+                              <td style={{ fontWeight: 700, display: 'flex', alignItems: 'center' }}>
+                                <span className="expand-btn">{isExp ? '−' : '+'}</span>
+                                {s.location}
                               </td>
-                              <td style={{ color: '#4a5568' }}>{classification}</td>
-                              <td className="text-right">{r.c?.[4]?.f || '100%'}</td>
-                              <td className="text-right">{r.c?.[5]?.v?.toFixed(2) ?? '—'}</td>
-                              <td className="text-right" style={{ color: (r.c?.[6]?.v || 0) < 0 ? '#c53030' : 'inherit' }}>
-                                {r.c?.[6]?.v?.toFixed(2) ?? '—'}
+                              <td>—</td>
+                              <td className="text-right">—</td>
+                              <td className="text-right">{s.attendHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                              <td className="text-right" style={{ color: s.wipChange < 0 ? '#c53030' : 'inherit' }}>
+                                {s.wipChange.toFixed(2)}
                               </td>
-                              <td className="text-right">{r.c?.[7]?.v?.toFixed(2) ?? '—'}</td>
-                              <td className="text-right">{r.c?.[8]?.v?.toFixed(2) ?? '—'}</td>
-                              <td className="text-right">{r.c?.[9]?.v?.toFixed(2) ?? '—'}</td>
-                              <td className="text-right">{r.c?.[10]?.v?.toFixed(2) ?? '—'}</td>
-                              <td className="text-right" style={{ color: (r.c?.[11]?.v || 0) < 0 ? '#c53030' : 'inherit' }}>
-                                {r.c?.[11]?.v?.toFixed(2) ?? '—'}
+                              <td className="text-right">{s.availHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                              <td className="text-right">{s.soldHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                              <td className="text-right">{s.clockHrs.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                              <td className="text-right">{s.nonProdHrs.toFixed(2)}</td>
+                              <td className="text-right" style={{ color: s.unappHrs < 0 ? '#c53030' : 'inherit' }}>
+                                {s.unappHrs.toFixed(2)}
                               </td>
-                              <td className="text-right" style={{ fontWeight: 600 }}>{r.c?.[12]?.f ?? '—'}</td>
-                              <td className="text-right" style={{ fontWeight: 600 }}>{r.c?.[13]?.f ?? '—'}</td>
-                              <td className="text-right">{r.c?.[14]?.f ?? '—'}</td>
-                              <td className="text-right">{r.c?.[15]?.v ?? '—'}</td>
-                              <td className="text-right">{r.c?.[16]?.f ?? '—'}</td>
-                              <td className="text-right">{r.c?.[17]?.f ?? '—'}</td>
-                              <td className="text-right">{r.c?.[18]?.f ?? '—'}</td>
+                              <td className="text-right" style={{ fontWeight: 700 }}>
+                                $ {s.labourSales.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              </td>
+                              <td className="text-right" style={{ fontWeight: 700 }}>
+                                $ {s.labourGP.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              </td>
+                              <td className="text-right" style={{ fontWeight: 700 }}>{s.labGPPercent.toFixed(2)} %</td>
+                              <td className="text-right">{s.docs.toLocaleString()}</td>
+                              <td className="text-right" style={{ fontWeight: 700, color: s.productivity >= 97.64 ? '#27ae60' : 'inherit' }}>
+                                {s.productivity.toFixed(2)} %
+                              </td>
+                              <td className="text-right" style={{ fontWeight: 700 }}>{s.efficiency.toFixed(2)} %</td>
+                              <td className="text-right" style={{ fontWeight: 700 }}>{s.chargeEff.toFixed(2)} %</td>
                             </tr>
-                          );
-                        })}
-                    </React.Fragment>
-                  );
-                })}
 
-                {/* Total Row matching screenshot */}
-                <tr className="total-row">
-                  <td colSpan={3}><strong>Total</strong></td>
-                  <td className="text-right">{totals.attendHrs?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">{totals.wipChange?.toFixed(2)}</td>
-                  <td className="text-right">{totals.availHrs?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">{totals.soldHrs?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">{totals.clockHrs?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">{totals.nonProdHrs?.toFixed(2)}</td>
-                  <td className="text-right">{totals.unappHrs?.toFixed(2)}</td>
-                  <td className="text-right">$ {totals.labourSales?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">$ {totals.labourGP?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">{totals.labGPPercent?.toFixed(2)} %</td>
-                  <td className="text-right">{totals.docs?.toLocaleString()}</td>
-                  <td className="text-right">{totals.productivity?.toFixed(2)} %</td>
-                  <td className="text-right">{totals.efficiency?.toFixed(2)} %</td>
-                  <td className="text-right">{totals.chargeEff?.toFixed(2)} %</td>
-                </tr>
+                            {isExp &&
+                              childRows.map((r: any, idx: number) => {
+                                const techName = r.c?.[1]?.v;
+                                const techId = r.c?.[0]?.f || r.c?.[0]?.v;
+                                const classification = r.c?.[3]?.v || '—';
+                                const isHighlighted = searchTerm && techName.toLowerCase().includes(searchTerm.toLowerCase());
 
-                {/* Average Row with working checkbox */}
-                <tr style={{ background: '#f7fafc', fontWeight: 600 }}>
-                  <td colSpan={3}>
-                    Average &nbsp;&nbsp;
-                    <label style={{ fontSize: '11px', fontWeight: 400, color: '#4a5568', cursor: 'pointer' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={excludeInactive} 
-                        onChange={(e) => setExcludeInactive(e.target.checked)} 
-                      /> Exclude inactive techs
-                    </label>
-                  </td>
-                  <td className="text-right">{averages.attendHrs?.toFixed(2)}</td>
-                  <td className="text-right">{averages.wipChange?.toFixed(2)}</td>
-                  <td className="text-right">{averages.availHrs?.toFixed(2)}</td>
-                  <td className="text-right">{averages.soldHrs?.toFixed(2)}</td>
-                  <td className="text-right">{averages.clockHrs?.toFixed(2)}</td>
-                  <td className="text-right">{averages.nonProdHrs?.toFixed(2)}</td>
-                  <td className="text-right">{averages.unappHrs?.toFixed(2)}</td>
-                  <td className="text-right">$ {averages.labourSales?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">$ {averages.labourGP?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                  <td className="text-right">{averages.labGPPercent?.toFixed(1)}</td>
-                  <td colSpan={4}></td>
-                </tr>
+                                return (
+                                  <tr
+                                    key={idx}
+                                    style={{
+                                      backgroundColor: isHighlighted ? '#f0fff4' : idx % 2 === 0 ? '#ffffff' : '#f8fafc',
+                                      transition: 'background-color 0.15s ease',
+                                    }}
+                                  >
+                                    <td style={{ paddingLeft: '32px' }}>
+                                      <strong>{techName}</strong> <span style={{ color: '#718096', fontSize: '11px' }}>({techId})</span>
+                                    </td>
+                                    <td style={{ color: '#4a5568' }}>{classification}</td>
+                                    <td className="text-right">{r.c?.[4]?.f || '100%'}</td>
+                                    <td className="text-right">{r.c?.[5]?.v?.toFixed(2) ?? '—'}</td>
+                                    <td className="text-right" style={{ color: (r.c?.[6]?.v || 0) < 0 ? '#c53030' : 'inherit' }}>
+                                      {r.c?.[6]?.v?.toFixed(2) ?? '—'}
+                                    </td>
+                                    <td className="text-right">{r.c?.[7]?.v?.toFixed(2) ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[8]?.v?.toFixed(2) ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[9]?.v?.toFixed(2) ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[10]?.v?.toFixed(2) ?? '—'}</td>
+                                    <td className="text-right" style={{ color: (r.c?.[11]?.v || 0) < 0 ? '#c53030' : 'inherit' }}>
+                                      {r.c?.[11]?.v?.toFixed(2) ?? '—'}
+                                    </td>
+                                    <td className="text-right" style={{ fontWeight: 600 }}>{r.c?.[12]?.f ?? '—'}</td>
+                                    <td className="text-right" style={{ fontWeight: 600 }}>{r.c?.[13]?.f ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[14]?.f ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[15]?.v ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[16]?.f ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[17]?.f ?? '—'}</td>
+                                    <td className="text-right">{r.c?.[18]?.f ?? '—'}</td>
+                                  </tr>
+                                );
+                              })}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
 
-                {/* Ideal Productivity Target Row matching screenshot */}
-                <tr style={{ background: '#ffffff', fontWeight: 700 }}>
-                  <td colSpan={14} className="text-right" style={{ color: '#1a365d', letterSpacing: '0.3px' }}>
-                    Ideal Productivity Target
-                  </td>
-                  <td className="text-right" style={{ color: '#27ae60', fontSize: '12px' }}>
-                    {data?.idealProductivityTarget || 97.64} %
-                  </td>
-                  <td colSpan={2}></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                    {/* Total Row matching screenshot */}
+                    <tr className="total-row">
+                      <td colSpan={!showConsolidated ? 5 : 3}><strong>Total</strong></td>
+                      <td className="text-right">{totals.attendHrs?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">{totals.wipChange?.toFixed(2)}</td>
+                      <td className="text-right">{adjTotalAvail.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">{totals.soldHrs?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">{totals.clockHrs?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">{totals.nonProdHrs?.toFixed(2)}</td>
+                      <td className="text-right" style={{ color: adjTotalUnapp < 0 ? '#c53030' : 'inherit' }}>{adjTotalUnapp.toFixed(2)}</td>
+                      <td className="text-right">$ {totals.labourSales?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">$ {totals.labourGP?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">{totals.labGPPercent?.toFixed(2)} %</td>
+                      <td className="text-right">{totals.docs?.toLocaleString()}</td>
+                      <td className="text-right">{adjTotalProd.toFixed(2)} %</td>
+                      <td className="text-right">{totals.efficiency?.toFixed(2)} %</td>
+                      <td className="text-right">{adjTotalChgEff.toFixed(2)} %</td>
+                      {!showConsolidated && <td className="text-right">{totalAvailAdj !== 0 ? totalAvailAdj.toFixed(2) : ''}</td>}
+                    </tr>
+
+                    {/* Average Row with working checkbox */}
+                    <tr style={{ background: '#f7fafc', fontWeight: 600 }}>
+                      <td colSpan={!showConsolidated ? 5 : 3}>
+                        Average &nbsp;&nbsp;
+                        <label style={{ fontSize: '11px', fontWeight: 400, color: '#4a5568', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={excludeInactive}
+                            onChange={(e) => setExcludeInactive(e.target.checked)}
+                          /> Exclude inactive techs
+                        </label>
+                      </td>
+                      <td className="text-right">{averages.attendHrs?.toFixed(2)}</td>
+                      <td className="text-right">{averages.wipChange?.toFixed(2)}</td>
+                      <td className="text-right">{adjAvgAvail.toFixed(2)}</td>
+                      <td className="text-right">{averages.soldHrs?.toFixed(2)}</td>
+                      <td className="text-right">{averages.clockHrs?.toFixed(2)}</td>
+                      <td className="text-right">{averages.nonProdHrs?.toFixed(2)}</td>
+                      <td className="text-right">{adjAvgUnapp.toFixed(2)}</td>
+                      <td className="text-right">$ {averages.labourSales?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">$ {averages.labourGP?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                      <td className="text-right">{averages.labGPPercent?.toFixed(1)}</td>
+                      <td colSpan={!showConsolidated ? 5 : 4}></td>
+                    </tr>
+
+                    {/* Ideal Productivity Target Row matching screenshot */}
+                    <tr style={{ background: '#ffffff', fontWeight: 700 }}>
+                      <td colSpan={!showConsolidated ? 16 : 14} className="text-right" style={{ color: '#1a365d', letterSpacing: '0.3px' }}>
+                        Ideal Productivity Target
+                      </td>
+                      <td className="text-right" style={{ color: '#27ae60', fontSize: '12px' }}>
+                        {data?.idealProductivityTarget || 97.64} %
+                      </td>
+                      <td colSpan={!showConsolidated ? 3 : 2}></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
 
           {/* Action Export Button matching screenshot */}
           <div style={{ marginTop: '16px', position: 'relative', display: 'inline-block' }}>

@@ -7,7 +7,7 @@ import { useDealer } from '@/context/DealerContext';
 import { API_BASE_URL } from '@/lib/api';
 
 export default function TechWipPage() {
-  const { dealerId, dealerName } = useDealer();
+  const { dealerId, dealerName, isGroup } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export default function TechWipPage() {
   }, [dealerId, period, debouncedSearch]);
 
   return (
-    <div className="page-container">
+    <div className="page-container" style={{ maxWidth: '1600px', width: '100%' }}>
       {/* Title & Help */}
       <div className="report-header">
         <h1 className="report-title">
@@ -102,6 +102,8 @@ export default function TechWipPage() {
             technicians={data.technicians || []}
             dealerships={data.dealerships || []}
             totals={data.totals}
+            isGroup={isGroup}
+            dealerName={dealerName}
             searchTerm={searchTerm}
             onSearchChange={setSearchTerm}
           />

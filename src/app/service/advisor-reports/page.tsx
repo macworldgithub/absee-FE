@@ -1,13 +1,261 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useDealer } from '@/context/DealerContext';
 import InvoiceDataTable from '@/components/InvoiceDataTable';
 import { downloadCSV, downloadXLS } from '@/utils/exportUtils';
 import { API_BASE_URL } from '@/lib/api';
 
+function TrackerLineChart({
+  records,
+  valueType,
+  color = '#3366cc',
+  title,
+  finalLabel,
+  finalValue,
+}: {
+  records: any[];
+  valueType: 'string' | 'number';
+  color?: string;
+  title: string;
+  finalLabel: string;
+  finalValue: number;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(560);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0) setWidth(Math.max(340, Math.floor(el.clientWidth)));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      for (const e of entries) {
+        const w = Math.floor(e.contentRect.width);
+        if (w > 0) setWidth(Math.max(340, w));
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [records.length]);
+
+  const parseVal = (v: any) => {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    const n = parseFloat(String(v ?? '').replace(/[$,\s]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const pts = records
+    .filter((r) => !r.isHoliday && r.mtdActual !== '-' && r.mtdActual !== undefined && r.mtdActual !== '')
+    .map((r) => ({
+      date: String(r.date || ''),
+      actual: valueType === 'number' ? Number(r.mtdActual || 0) : parseVal(r.mtdActual),
+      target: valueType === 'number' ? Number(r.mtdTarget || 0) : parseVal(r.mtdTarget),
+    }));
+
+  const maxVal = Math.max(50000, ...pts.flatMap((p) => [p.actual, p.target]));
+  const yMax = Math.max(50000, Math.ceil((maxVal * 1.1) / 50000) * 50000);
+  const hasTarget = pts.some((p) => p.target > 0);
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(yMax * f));
+
+  const margin = { top: 24, right: 20, bottom: 56, left: 58 };
+  const height = 340;
+  const plotW = Math.max(200, width - margin.left - margin.right);
+  const plotH = height - margin.top - margin.bottom;
+
+  const getX = (i: number) => (pts.length <= 1 ? margin.left + plotW / 2 : margin.left + (i / (pts.length - 1)) * plotW);
+  const getY = (val: number) => margin.top + plotH - (Math.min(yMax, Math.max(0, val)) / yMax) * plotH;
+  const labelStride = Math.max(1, Math.ceil(pts.length / 7));
+
+  return (
+    <div ref={containerRef} className="report-card" style={{ padding: '16px' }}>
+      <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#2c5e9e', marginBottom: '8px', textAlign: 'center' }}>
+        {title}
+      </h3>
+      <div style={{ display: 'flex', justifyContent: 'center', gap: '20px', fontSize: '11.5px', fontWeight: 600, marginBottom: '6px' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color }}>
+          <span style={{ width: '16px', height: '3px', background: color, display: 'inline-block' }} />
+          Sales GP
+        </span>
+        {hasTarget && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#dc3912' }}>
+            <span style={{ width: '16px', borderTop: '2px dashed #dc3912', display: 'inline-block' }} />
+            Target GP
+          </span>
+        )}
+      </div>
+      {pts.length === 0 ? (
+        <div style={{ padding: '60px 0', textAlign: 'center', color: '#718096', fontSize: '12px' }}>No daily trend points</div>
+      ) : (
+        <svg width={width} height={height} style={{ display: 'block' }} onMouseLeave={() => setHoveredIdx(null)}>
+          {yTicks.map((t, i) => {
+            const y = getY(t);
+            return (
+              <g key={i}>
+                <line x1={margin.left} y1={y} x2={margin.left + plotW} y2={y} stroke={t === 0 ? '#cbd5e0' : '#edf2f7'} strokeWidth="1" />
+                <text x={margin.left - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#718096">
+                  ${(t / 1000).toFixed(0)}k
+                </text>
+              </g>
+            );
+          })}
+          {hasTarget && (
+            <polyline
+              fill="none"
+              stroke="#dc3912"
+              strokeWidth="2"
+              strokeDasharray="5,4"
+              points={pts.map((p, i) => `${getX(i)},${getY(p.target)}`).join(' ')}
+            />
+          )}
+          <polyline
+            fill="none"
+            stroke={color}
+            strokeWidth="2.5"
+            points={pts.map((p, i) => `${getX(i)},${getY(p.actual)}`).join(' ')}
+          />
+          {hoveredIdx !== null && pts[hoveredIdx] && (
+            <line
+              x1={getX(hoveredIdx)}
+              y1={margin.top}
+              x2={getX(hoveredIdx)}
+              y2={margin.top + plotH}
+              stroke="#718096"
+              strokeDasharray="3,3"
+            />
+          )}
+          {pts.map((p, i) => {
+            const x = getX(i);
+            const y = getY(p.actual);
+            const isH = hoveredIdx === i;
+            const colW = pts.length <= 1 ? plotW : plotW / Math.max(1, pts.length - 1);
+            return (
+              <g key={i} onMouseEnter={() => setHoveredIdx(i)} style={{ cursor: 'pointer' }}>
+                <rect x={x - colW / 2} y={margin.top} width={Math.max(8, colW)} height={plotH} fill="transparent" />
+                <circle cx={x} cy={y} r={isH ? 5.5 : 3.5} fill={color} stroke="#ffffff" strokeWidth="1.5" />
+                {(i % labelStride === 0 || i === pts.length - 1) && (
+                  <text
+                    x={x}
+                    y={margin.top + plotH + 14}
+                    transform={`rotate(-32, ${x}, ${margin.top + plotH + 14})`}
+                    textAnchor="end"
+                    fontSize="9.5"
+                    fill="#4a5568"
+                  >
+                    {p.date.split(' ').slice(0, 2).join(' ')}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {hoveredIdx !== null && pts[hoveredIdx] && (
+        <div style={{ textAlign: 'center', fontSize: '11.5px', color: '#1a365d', fontWeight: 600, marginTop: '4px' }}>
+          {pts[hoveredIdx].date}: Sales GP $ {pts[hoveredIdx].actual.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          {hasTarget && ` | Target GP $ ${pts[hoveredIdx].target.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+        </div>
+      )}
+      <div style={{ textAlign: 'center', fontSize: '11px', color: '#718096', marginTop: '6px' }}>
+        {finalLabel}: <strong>${finalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+      </div>
+    </div>
+  );
+}
+
+function OnTimeBarChart({ rows }: { rows: any[] }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(960);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0) setWidth(Math.max(480, Math.floor(el.clientWidth)));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      for (const e of entries) {
+        const w = Math.floor(e.contentRect.width);
+        if (w > 0) setWidth(Math.max(480, w));
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rows.length]);
+
+  if (!rows || rows.length === 0) return null;
+
+  const items = rows.map((r) => ({
+    advisor: String(r.c?.[0]?.v || ''),
+    pct: Number((Number(r.c?.[5]?.v || 0) * 100).toFixed(1)),
+  }));
+
+  const margin = { top: 26, right: 24, bottom: 112, left: 50 };
+  const totalW = Math.max(width, items.length * 46 + margin.left + margin.right);
+  const height = 350;
+  const plotW = Math.max(200, totalW - margin.left - margin.right);
+  const plotH = height - margin.top - margin.bottom;
+  const stepX = plotW / items.length;
+  const barW = Math.max(16, Math.min(34, stepX * 0.56));
+
+  return (
+    <div ref={containerRef} className="report-card" style={{ padding: '16px', marginTop: '18px', overflowX: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
+        <span style={{ width: '14px', height: '14px', background: '#3366cc', display: 'inline-block', borderRadius: '2px' }} />
+        <span>On Time %</span>
+      </div>
+      <svg width={totalW} height={height} style={{ display: 'block' }} onMouseLeave={() => setHoveredIdx(null)}>
+        {[0, 20, 40, 60, 80, 100].map((v) => {
+          const y = margin.top + plotH - (v / 100) * plotH;
+          return (
+            <g key={v}>
+              <line x1={margin.left} y1={y} x2={margin.left + plotW} y2={y} stroke={v === 0 ? '#a0aec0' : '#edf2f7'} strokeWidth="1" />
+              <text x={margin.left - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#718096">
+                {v}%
+              </text>
+            </g>
+          );
+        })}
+        {items.map((item, i) => {
+          const cx = margin.left + (i + 0.5) * stepX;
+          const barH = (Math.min(100, Math.max(0, item.pct)) / 100) * plotH;
+          const y = margin.top + plotH - barH;
+          const isH = hoveredIdx === i;
+          return (
+            <g key={`${item.advisor}-${i}`} onMouseEnter={() => setHoveredIdx(i)} style={{ cursor: 'pointer' }}>
+              <rect x={margin.left + i * stepX} y={margin.top} width={stepX} height={plotH} fill="transparent" />
+              <rect x={cx - barW / 2} y={y} width={barW} height={Math.max(1, barH)} fill={isH ? '#25528c' : '#3366cc'} rx="1" />
+              <text x={cx} y={y - 5} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#1a365d">
+                {item.pct.toFixed(1)}
+              </text>
+              <text
+                x={cx}
+                y={margin.top + plotH + 14}
+                transform={`rotate(-48, ${cx}, ${margin.top + plotH + 14})`}
+                textAnchor="end"
+                fontSize={isH ? '11' : '10'}
+                fontWeight={isH ? '700' : '500'}
+                fill={isH ? '#1a365d' : '#4a5568'}
+              >
+                {item.advisor}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
 export default function AdvisorReportsPage() {
-  const { dealerId, dealerName } = useDealer();
+  const { dealerId, dealerName, isGroup } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
@@ -19,7 +267,7 @@ export default function AdvisorReportsPage() {
   const [selectedMake, setSelectedMake] = useState('All');
   const [includeToday, setIncludeToday] = useState(true);
   const [activeTab, setActiveTab] = useState('Daily Gross Tracker');
-  const [advSubTab, setAdvSubTab] = useState<'overview' | 'dtl_a' | 'dtl_b' | 'csi'>('overview');
+  const [advSubTab, setAdvSubTab] = useState<'all' | 'overview' | 'dtl_a' | 'dtl_b' | 'csi'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -233,35 +481,93 @@ export default function AdvisorReportsPage() {
     }
   };
 
-  const renderDynamicFooter = (cols: any[], rows: any[], withLocationSubtotals = false) => {
+  const renderDynamicFooter = (cols: any[], rows: any[], withLocationSubtotals = false, hideIndices: number[] = []) => {
     if (!cols.length || !rows.length) return null;
-    const sumCols = (subset: any[]) =>
-      cols.map((col, idx) => {
-        if (idx === 0) return null;
-        const lbl = String(col.label || '').replace(/<[^>]*>/g, ' ').trim();
-        if (idx === 1 && (lbl === 'Location' || lbl === 'Sale Cat' || lbl === 'Acct Description')) return '—';
-        if (lbl.includes('%') || lbl.includes('Mix') || lbl.includes('/Inv') || lbl.includes('Rate') || lbl.includes('/Day') || lbl.includes('CSI') || lbl.includes('Lab $') || lbl.includes('Avg')) {
-          return '—';
-        }
-        let sum = 0;
-        let hasNum = false;
-        let isDollar = false;
+    const normLabel = (c: any) => String(c?.label || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const labels = cols.map(normLabel);
+
+    const sumCols = (subset: any[]) => {
+      const rawSums = cols.map((_, idx) => {
+        let s = 0;
+        let has = false;
+        let isDlr = false;
         subset.forEach((r: any) => {
           const cell = r.c?.[idx];
           if (typeof cell?.v === 'number') {
-            sum += cell.v;
-            hasNum = true;
+            s += cell.v;
+            has = true;
           }
-          if (typeof cell?.f === 'string' && cell.f.includes('$')) isDollar = true;
+          if (typeof cell?.f === 'string' && cell.f.includes('$')) isDlr = true;
         });
+        return { sum: s, hasNum: has, isDollar: isDlr };
+      });
+      const findSum = (namePart: string) => {
+        const i = labels.findIndex((l) => l.toLowerCase() === namePart.toLowerCase());
+        return i >= 0 ? rawSums[i].sum : 0;
+      };
+
+      const invs = findSum('Invs') || findSum('Unique RO Count');
+      const roSales = findSum('RO Sales');
+      const roGp = findSum('RO GP');
+      const svcSales = findSum('Svc Sales');
+      const svcGp = findSum('Svc GP');
+      const labSale = findSum('Lab Sale');
+      const labGp = findSum('Lab GP');
+      const partSale = findSum('Part Sale');
+      const partGp = findSum('Part GP');
+      const polSale = findSum('POL Sale');
+      const polGp = findSum('POL GP');
+      const subSale = findSum('Sub Sale');
+      const subGp = findSum('Sub GP');
+      const hrsSold = findSum('Tot Hrs Sold');
+      const hrsClocked = findSum('Tot Hrs Clocked');
+      const rosOnTime = findSum('ROs on Time');
+      const rosLate = findSum('ROs Late');
+
+      return cols.map((_, idx) => {
+        if (idx === 0) return null;
+        const lbl = labels[idx];
+        const low = lbl.toLowerCase();
+        if (idx === 1 && (lbl === 'Location' || lbl === 'Sale Cat' || lbl === 'Acct Description')) return '—';
+        if (low === 'sales mix') return '100.0%';
+        if (low === 'ro gp%' && roSales > 0) return `${((roGp / roSales) * 100).toFixed(1)}%`;
+        if (low === 'svc gp%' && svcSales > 0) return `${((svcGp / svcSales) * 100).toFixed(1)}%`;
+        if (low === 'lab gp%' && labSale > 0) return `${((labGp / labSale) * 100).toFixed(2)} %`;
+        if (low === 'part gp%' && partSale > 0) return `${((partGp / partSale) * 100).toFixed(2)} %`;
+        if (low === 'pol gp%' && polSale > 0) return `${((polGp / polSale) * 100).toFixed(2)} %`;
+        if (low === 'sub gp%' && subSale > 0) return `${((subGp / subSale) * 100).toFixed(2)} %`;
+        if (low === 'ro sls/inv' && invs > 0) return `$ ${(roSales / invs).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (low === 'ro gp/inv' && invs > 0) return `$ ${(roGp / invs).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if ((low === 'svc sls/inv' || low === 'svc gp/inv') && invs > 0) {
+          const val = low.includes('sls') ? svcSales / invs : svcGp / invs;
+          return `$ ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+        if (low === 'lab sale/inv' && invs > 0) return `$ ${(labSale / invs).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (low === 'lab gp/inv' && invs > 0) return `$ ${(labGp / invs).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (low === 'part sale/inv' && invs > 0) return `$ ${(partSale / invs).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (low === 'part gp/inv' && invs > 0) return `$ ${(partGp / invs).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (low === 'part $ /lab $' && labSale > 0) return `$ ${(partSale / labSale).toFixed(2)}`;
+        if (low === 'hrs sold /inv' && invs > 0) return (hrsSold / invs).toFixed(2);
+        if (low === 'hrs clock /inv' && invs > 0) return (hrsClocked / invs).toFixed(2);
+        if (low === 'eff lab rate' && hrsSold > 0) return `$ ${(labSale / hrsSold).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (low === 'lab rcvy rate' && hrsClocked > 0) return `$ ${(labSale / hrsClocked).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (low === 'efficiency %' && hrsClocked > 0) return `${((hrsSold / hrsClocked) * 100).toFixed(2)} %`;
+        if (low === 'on time %' && (rosOnTime + rosLate) > 0) return `${((rosOnTime / (rosOnTime + rosLate)) * 100).toFixed(1)} %`;
+        if (low === 'late %' && (rosOnTime + rosLate) > 0) return `${((rosLate / (rosOnTime + rosLate)) * 100).toFixed(1)} %`;
+        if (lbl.includes('%') || lbl.includes('Mix') || lbl.includes('/Inv') || lbl.includes('Rate') || lbl.includes('/Day') || lbl.includes('CSI') || lbl.includes('Lab $') || lbl.includes('Avg')) {
+          return '—';
+        }
+        const { sum, hasNum, isDollar } = rawSums[idx];
         if (!hasNum) return '—';
         if (isDollar) return `$ ${sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         return Number.isInteger(sum) ? sum.toLocaleString() : sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       });
+    };
 
     const locations = withLocationSubtotals
       ? Array.from(new Set(rows.map((r: any) => r.c?.[1]?.v).filter(Boolean)))
       : [];
+    const totalVals = sumCols(rows);
 
     return (
       <tfoot>
@@ -272,28 +578,32 @@ export default function AdvisorReportsPage() {
             return (
               <tr key={String(loc)} style={{ background: '#edf2f7', fontWeight: 600 }}>
                 <td>Subtotal</td>
-                {cols.slice(1).map((c, i) => (
-                  <td key={i} className={c.type === 'number' ? 'text-right' : ''}>
-                    {i === 0 ? String(loc) : vals[i + 1]}
-                  </td>
-                ))}
+                {cols.map((c, idx) =>
+                  idx === 0 || hideIndices.includes(idx) ? null : (
+                    <td key={idx} className={c.type === 'number' ? 'text-right' : ''}>
+                      {idx === 1 ? String(loc) : vals[idx]}
+                    </td>
+                  ),
+                )}
               </tr>
             );
           })}
         <tr style={{ background: '#e2e8f0', fontWeight: 700, borderTop: '2px solid #cbd5e0' }}>
           <td>Total</td>
-          {cols.slice(1).map((c, i) => (
-            <td key={i} className={c.type === 'number' ? 'text-right' : ''}>
-              {sumCols(rows)[i + 1]}
-            </td>
-          ))}
+          {cols.map((c, idx) =>
+            idx === 0 || hideIndices.includes(idx) ? null : (
+              <td key={idx} className={c.type === 'number' ? 'text-right' : ''}>
+                {totalVals[idx]}
+              </td>
+            ),
+          )}
         </tr>
       </tfoot>
     );
   };
 
   return (
-    <div className="page-container" style={{ maxWidth: '1780px' }}>
+    <div className="page-container" style={{ maxWidth: '1600px', width: '100%' }}>
       {/* Page Title */}
       <div className="report-header">
         <h1 className="report-title">
@@ -630,7 +940,7 @@ export default function AdvisorReportsPage() {
                             <td style={{ padding: '5px 8px', textAlign: 'right' }}>$ 0.00</td>
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
-                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Other Gross Adjustments</td>
+                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Other Income/Deductions</td>
                             <td style={{ padding: '5px 8px', textAlign: 'right' }}>$ 0.00</td>
                           </tr>
                           <tr style={{ borderBottom: '1px solid #edf2f7' }}>
@@ -649,7 +959,7 @@ export default function AdvisorReportsPage() {
                             <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{effDaysPct}%</td>
                           </tr>
                           <tr>
-                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Act Daily Gross Target</td>
+                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Svc Daily Gross Target</td>
                             <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
                               ${Number(summary.svcDailyGrossTarget ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
@@ -686,6 +996,8 @@ export default function AdvisorReportsPage() {
                           const isHols = r.isHoliday || r.dailyActual === '-';
                           const hasActVsDaily = r.actVsDailyTarget && r.actVsDailyTarget !== '-' && r.actVsDailyTarget !== '';
                           const hasActVsMth = r.actVsMthTarget && r.actVsMthTarget !== '-' && r.actVsMthTarget !== '';
+                          const dailyVarNum = parseFloat(String(r.actVsDailyTarget || '0').replace(/,/g, '')) || 0;
+                          const mthVarNum = parseFloat(String(r.actVsMthTarget || '0').replace(/,/g, '')) || 0;
 
                           if (isHols) {
                             return (
@@ -703,30 +1015,34 @@ export default function AdvisorReportsPage() {
                           return (
                             <tr key={idx}>
                               <td style={{ fontWeight: 600 }}>{r.date}</td>
-                              <td className="text-right">{r.dailyActual}</td>
+                              <td className="text-right">$ {r.dailyActual}</td>
                               <td
                                 className="text-right"
                                 style={
                                   hasActVsDaily
-                                    ? { backgroundColor: '#d4edda', color: '#155724', fontWeight: 600 }
+                                    ? dailyVarNum < 0
+                                      ? { backgroundColor: '#fde8e8', color: '#c53030', fontWeight: 600 }
+                                      : { backgroundColor: '#d4edda', color: '#155724', fontWeight: 600 }
                                     : {}
                                 }
                               >
-                                {r.actVsDailyTarget}
+                                $ {r.actVsDailyTarget}
                               </td>
-                              <td className="text-right">{r.mtdTarget || '0.00'}</td>
+                              <td className="text-right">$ {r.mtdTarget || '0.00'}</td>
                               <td className="text-right" style={{ fontWeight: 700, color: '#1a365d' }}>
-                                {r.mtdActual}
+                                $ {r.mtdActual}
                               </td>
                               <td
                                 className="text-right"
                                 style={
                                   hasActVsMth
-                                    ? { backgroundColor: '#d4edda', color: '#155724', fontWeight: 600 }
+                                    ? mthVarNum < 0
+                                      ? { backgroundColor: '#fde8e8', color: '#c53030', fontWeight: 600 }
+                                      : { backgroundColor: '#d4edda', color: '#155724', fontWeight: 600 }
                                     : {}
                                 }
                               >
-                                {r.actVsMthTarget}
+                                $ {r.actVsMthTarget}
                               </td>
                             </tr>
                           );
@@ -737,85 +1053,38 @@ export default function AdvisorReportsPage() {
                 </div>
 
                 {/* Right Column: Trend Chart */}
-                <div className="report-card" style={{ padding: '16px' }}>
-                  <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#2c5e9e', marginBottom: '12px', textAlign: 'center' }}>
-                    Cumulative Gross Profit Trend (MTD)
-                  </h3>
-                  <div style={{ position: 'relative', width: '100%', height: '380px' }}>
-                    <svg width="100%" height="100%" viewBox="0 0 500 320" preserveAspectRatio="none">
-                      {[0, 100000, 200000, 300000, 400000, 500000, 600000].map((v) => {
-                        const y = 280 - (v / 600000) * 240;
-                        return (
-                          <g key={v}>
-                            <line x1="55" y1={y} x2="485" y2={y} stroke="#edf2f7" strokeWidth="1" />
-                            <text x="48" y={y + 4} textAnchor="end" fontSize="10" fill="#718096">
-                              ${(v / 1000).toFixed(0)}k
-                            </text>
-                          </g>
-                        );
-                      })}
-
-                      {/* Cumulative Line */}
-                      {(() => {
-                        const validPoints = filteredDailyRecords
-                          .map((r: any, i: number) => {
-                            if (r.isHoliday || !r.mtdActual || r.mtdActual === '-') return null;
-                            const num = parseFloat(String(r.mtdActual).replace(/,/g, ''));
-                            if (isNaN(num)) return null;
-                            const denom = Math.max(1, filteredDailyRecords.length - 1);
-                            const x = filteredDailyRecords.length === 1 ? 270 : 55 + (i / denom) * 430;
-                            const y = 280 - (num / 600000) * 240;
-                            return { x, y, num };
-                          })
-                          .filter(Boolean) as { x: number; y: number; num: number }[];
-
-                        if (validPoints.length === 0) return null;
-
-                        return (
-                          <>
-                            <polyline
-                              fill="none"
-                              stroke="#3b82f6"
-                              strokeWidth="2.5"
-                              points={validPoints.map((p) => `${p.x},${p.y}`).join(' ')}
-                            />
-                            {validPoints.map((p, i) => (
-                              <circle
-                                key={i}
-                                cx={p.x}
-                                cy={p.y}
-                                r="3.5"
-                                fill="#2563eb"
-                                stroke="#ffffff"
-                                strokeWidth="1.5"
-                              />
-                            ))}
-                          </>
-                        );
-                      })()}
-                    </svg>
-                  </div>
-                  <div style={{ textAlign: 'center', fontSize: '11px', color: '#718096', marginTop: '6px' }}>
-                    Final MTD Gross: <strong>${(summary.invoiceMtdGrossProfitTotal || 458997).toLocaleString()}</strong>
-                  </div>
-                </div>
+                <TrackerLineChart
+                  records={filteredDailyRecords}
+                  valueType="string"
+                  color="#3366cc"
+                  title="Cumulative Gross Profit Trend (MTD)"
+                  finalLabel="Final MTD Gross"
+                  finalValue={mtdGpVal}
+                />
               </div>
             </div>
           )}
 
-          {/* TAB 2: Daily Labour Tracker */}
+          {/* TAB 2: Daily Labour Tracker (matching live ABSee layout) */}
           {activeTab === 'Daily Labour Tracker' && (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#1a365d', margin: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                <h4 style={{ fontSize: '15px', fontWeight: 700, color: '#1a365d', margin: 0 }}>
                   Total Labour Gross Profit
-                </h2>
+                </h4>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button
                     className="btn-secondary"
                     onClick={() => {
-                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual'];
-                      const rows = filteredDailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
+                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual', 'Act v Mth Target'];
+                      const rows = filteredDailyLabourRecords.map((r: any) => [
+                        r.date,
+                        r.dailyActual,
+                        r.actVsDailyTarget,
+                        r.mtdTarget,
+                        r.mtdActual,
+                        Number(r.mtdActual || 0) - Number(r.mtdTarget || 0),
+                      ]);
                       handleExportSimple('csv', `Daily_Labour_Tracker_${periodSlug}`, headers, rows);
                     }}
                   >
@@ -824,8 +1093,15 @@ export default function AdvisorReportsPage() {
                   <button
                     className="btn-secondary"
                     onClick={() => {
-                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual'];
-                      const rows = filteredDailyLabourRecords.map((r: any) => [r.date, r.dailyActual, r.actVsDailyTarget, r.mtdTarget, r.mtdActual]);
+                      const headers = ['Date', 'Daily Actual', 'Act v Daily Target', 'MTD Target', 'MTD Actual', 'Act v Mth Target'];
+                      const rows = filteredDailyLabourRecords.map((r: any) => [
+                        r.date,
+                        r.dailyActual,
+                        r.actVsDailyTarget,
+                        r.mtdTarget,
+                        r.mtdActual,
+                        Number(r.mtdActual || 0) - Number(r.mtdTarget || 0),
+                      ]);
                       handleExportSimple('xls', `Daily_Labour_Tracker_${periodSlug}`, headers, rows);
                     }}
                   >
@@ -834,158 +1110,156 @@ export default function AdvisorReportsPage() {
                 </div>
               </div>
 
-              {/* KPI Summary Grid */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                  gap: '16px',
-                  marginBottom: '24px',
-                }}
-              >
-                {/* Metric Box 1 */}
-                <div className="report-card" style={{ padding: '14px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>MTD Labour GP Total:</span>
-                    <strong>${(labourSummary.mtdLabourGpTotal ?? 0).toLocaleString()}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>Target Labour GP Total:</span>
-                    <strong>${(labourSummary.targetLabourGpTotal ?? 0).toLocaleString()}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>MTD % of Target:</span>
-                    <span className={`badge ${Number(labourSummary.mtdPercentOfTarget || 0) >= 100 ? 'badge-green' : 'badge-red'}`}>
-                      {Number(labourSummary.mtdPercentOfTarget ?? 0).toFixed(1)}%
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-                    <span style={{ color: '#4a5568' }}>Projected EOM Labour GP:</span>
-                    <span className="badge badge-green">${effLabProj.toLocaleString()}</span>
-                  </div>
-                </div>
-
-                {/* Metric Box 2 */}
-                <div className="report-card" style={{ padding: '14px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>MTD Daily Average Labour GP:</span>
-                    <span className="badge badge-green">${effLabAvg.toLocaleString()}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>Required Daily Labour GP to Target:</span>
-                    <span className="badge badge-green">${effLabReq.toLocaleString()}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-                    <span style={{ color: '#4a5568' }}>Labour Daily Gross Target:</span>
-                    <strong>${Number(labourSummary.labourDailyGrossTarget ?? 0).toLocaleString()}</strong>
-                  </div>
-                </div>
-
-                {/* Metric Box 3 */}
-                <div className="report-card" style={{ padding: '14px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>Days Traded:</span>
-                    <strong>{effDaysTraded}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>Total Work Days:</span>
-                    <strong>{totalWorkDays}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #edf2f7' }}>
-                    <span style={{ color: '#4a5568' }}>Days Traded % of Target:</span>
-                    <strong>{effDaysPct}%</strong>
-                  </div>
-                </div>
-              </div>
-
-              {/* Two Column Section: Labour Table & Trend Graph */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', alignItems: 'start' }}>
-                <div className="table-wrapper">
-                  <table className="report-table">
-                    <thead>
-                      <tr>
-                        <th>Date</th>
-                        <th className="text-right">Daily Actual</th>
-                        <th className="text-right">Act v Daily Target</th>
-                        <th className="text-right">MTD Target</th>
-                        <th className="text-right">MTD Actual</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredDailyLabourRecords.map((r: any) => (
-                        <tr key={r.date}>
-                          <td style={{ fontWeight: 600 }}>{r.date}</td>
-                          <td className="text-right">${r.dailyActual.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                          <td className="text-right" style={{ color: '#27ae60', fontWeight: 600 }}>
-                            ${r.actVsDailyTarget.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="text-right">$0.00</td>
-                          <td className="text-right" style={{ fontWeight: 700, color: '#1a365d' }}>
-                            ${r.mtdActual.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                {/* Left Column: Side-by-side summary tables + 6-col daily table */}
+                <div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', border: '1px solid #cbd5e0', backgroundColor: '#fff' }}>
+                      <tbody>
+                        <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                          <td style={{ padding: '5px 8px', color: '#4a5568' }}>MTD Labour GP Total</td>
+                          <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 700 }}>
+                            ${labMtdVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                        <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                          <td style={{ padding: '5px 8px', color: '#4a5568' }}>Target Labour GP Total</td>
+                          <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
+                            ${labTgtVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+                        <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                          <td style={{ padding: '5px 8px', color: '#4a5568' }}>MTD % of Target</td>
+                          <td style={{ padding: '5px 8px', textAlign: 'right' }}>
+                            <span
+                              style={{
+                                backgroundColor: Number(labourSummary.mtdPercentOfTarget || 0) >= 100 ? '#38a169' : '#e53e3e',
+                                color: '#fff',
+                                padding: '2px 6px',
+                                borderRadius: '3px',
+                                fontWeight: 700,
+                                fontSize: '11px',
+                              }}
+                            >
+                              {Number(labourSummary.mtdPercentOfTarget ?? 0).toFixed(1)}%
+                            </span>
+                          </td>
+                        </tr>
+                        <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                          <td style={{ padding: '5px 8px', color: '#4a5568' }}>Projected EOM Labour GP</td>
+                          <td style={{ padding: '5px 8px', textAlign: 'right' }}>
+                            <span style={{ backgroundColor: '#38a169', color: '#fff', padding: '2px 6px', borderRadius: '3px', fontWeight: 700, fontSize: '11px' }}>
+                              ${effLabProj.toLocaleString()}
+                            </span>
+                          </td>
+                        </tr>
+                        <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                          <td style={{ padding: '5px 8px', color: '#4a5568' }}>MTD Daily Average Labour GP</td>
+                          <td style={{ padding: '5px 8px', textAlign: 'right' }}>
+                            <span style={{ backgroundColor: '#38a169', color: '#fff', padding: '2px 6px', borderRadius: '3px', fontWeight: 700, fontSize: '11px' }}>
+                              ${effLabAvg.toLocaleString()}
+                            </span>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '5px 8px', color: '#4a5568' }}>Required Daily Labour GP to Target</td>
+                          <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
+                            ${effLabReq.toLocaleString()}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    <div>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', border: '1px solid #cbd5e0', backgroundColor: '#fff' }}>
+                        <tbody>
+                          <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Days Traded</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{effDaysTraded}</td>
+                          </tr>
+                          <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Total Work Days</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{totalWorkDays}</td>
+                          </tr>
+                          <tr style={{ borderBottom: '1px solid #edf2f7' }}>
+                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Days Traded % of Target</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>{effDaysPct}%</td>
+                          </tr>
+                          <tr>
+                            <td style={{ padding: '5px 8px', color: '#4a5568' }}>Labour Daily Gross Target</td>
+                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>
+                              ${Number(labourSummary.labourDailyGrossTarget ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                      <div style={{ marginTop: '6px', fontSize: '11px', color: '#4a5568', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <input
+                          type="checkbox"
+                          id="includeTodayLab"
+                          checked={includeToday}
+                          onChange={(e) => setIncludeToday(e.target.checked)}
+                        />
+                        <label htmlFor="includeTodayLab" style={{ cursor: 'pointer' }}>Include today in days traded</label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="table-wrapper">
+                    <table className="report-table" style={{ fontSize: '12px' }}>
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th className="text-right">Daily Actual</th>
+                          <th className="text-right">Act v Daily Target</th>
+                          <th className="text-right">MTD Target</th>
+                          <th className="text-right">MTD Actual</th>
+                          <th className="text-right">Act v Mth Target</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredDailyLabourRecords.map((r: any) => {
+                          const dAct = Number(r.dailyActual || 0);
+                          const dVar = Number(r.actVsDailyTarget || 0);
+                          const mTgt = Number(r.mtdTarget || 0);
+                          const mAct = Number(r.mtdActual || 0);
+                          const mVar = r.actVsMthTarget !== undefined ? Number(r.actVsMthTarget || 0) : mAct - mTgt;
+                          const fmt = (n: number) => `${n < 0 ? '-$' : '$ '}${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                          return (
+                            <tr key={r.date}>
+                              <td style={{ fontWeight: 600 }}>{r.date}</td>
+                              <td className="text-right">{fmt(dAct)}</td>
+                              <td
+                                className="text-right"
+                                style={dVar < 0 ? { backgroundColor: '#fde8e8', color: '#c53030', fontWeight: 600 } : { backgroundColor: '#d4edda', color: '#155724', fontWeight: 600 }}
+                              >
+                                {fmt(dVar)}
+                              </td>
+                              <td className="text-right">{fmt(mTgt)}</td>
+                              <td className="text-right" style={{ fontWeight: 700, color: '#1a365d' }}>{fmt(mAct)}</td>
+                              <td
+                                className="text-right"
+                                style={mVar < 0 ? { backgroundColor: '#fde8e8', color: '#c53030', fontWeight: 600 } : { backgroundColor: '#d4edda', color: '#155724', fontWeight: 600 }}
+                              >
+                                {fmt(mVar)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
-                {/* Cumulative Labour Line Chart */}
-                <div className="report-card">
-                  <h3 style={{ fontSize: '14px', fontWeight: 700, color: '#2c5e9e', marginBottom: '14px', textAlign: 'center' }}>
-                    Cumulative Labour Gross Profit Trend (MTD)
-                  </h3>
-                  <div style={{ position: 'relative', width: '100%', height: '360px' }}>
-                    <svg width="100%" height="100%" viewBox="0 0 500 300" preserveAspectRatio="none">
-                      {[0, 100000, 200000, 300000, 400000, 500000, 600000].map((v) => {
-                        const y = 260 - (v / 600000) * 220;
-                        return (
-                          <g key={v}>
-                            <line x1="60" y1={y} x2="480" y2={y} stroke="#edf2f7" strokeWidth="1" />
-                            <text x="50" y={y + 4} textAnchor="end" fontSize="10" fill="#718096">
-                              ${(v / 1000).toFixed(0)}k
-                            </text>
-                          </g>
-                        );
-                      })}
-
-                      {/* Cumulative Line */}
-                      <polyline
-                        fill="none"
-                        stroke="#0d9488"
-                        strokeWidth="3"
-                        points={filteredDailyLabourRecords
-                          .map((r: any, i: number) => {
-                            const denom = Math.max(1, filteredDailyLabourRecords.length - 1);
-                            const x = filteredDailyLabourRecords.length === 1 ? 270 : 60 + (i / denom) * 420;
-                            const y = 260 - (r.mtdActual / 600000) * 220;
-                            return `${x},${y}`;
-                          })
-                          .join(' ')}
-                      />
-
-                      {/* Line Points */}
-                      {filteredDailyLabourRecords.map((r: any, i: number) => {
-                        const denom = Math.max(1, filteredDailyLabourRecords.length - 1);
-                        const x = filteredDailyLabourRecords.length === 1 ? 270 : 60 + (i / denom) * 420;
-                        const y = 260 - (r.mtdActual / 600000) * 220;
-                        return (
-                          <circle
-                            key={r.date}
-                            cx={x}
-                            cy={y}
-                            r="4"
-                            fill="#0f766e"
-                            stroke="#ffffff"
-                            strokeWidth="1.5"
-                          />
-                        );
-                      })}
-                    </svg>
-                  </div>
-                  <div style={{ textAlign: 'center', fontSize: '11px', color: '#718096', marginTop: '8px' }}>
-                    Final MTD Labour Gross: <strong>${(labourSummary.mtdLabourGpTotal || 435452).toLocaleString()}</strong>
-                  </div>
-                </div>
+                {/* Right Column: Cumulative Labour Line Chart */}
+                <TrackerLineChart
+                  records={filteredDailyLabourRecords}
+                  valueType="number"
+                  color="#0d9488"
+                  title="Cumulative Labour Gross Profit Trend (MTD)"
+                  finalLabel="Final MTD Labour Gross"
+                  finalValue={labMtdVal}
+                />
               </div>
             </div>
           )}
@@ -1100,6 +1374,7 @@ export default function AdvisorReportsPage() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {[
+                    { id: 'all', label: 'All Tables (ABSee)' },
                     { id: 'overview', label: '1. Overview (RO & Svc GP)' },
                     { id: 'dtl_a', label: '2. Labour Detail (Sold/Clocked/Eff)' },
                     { id: 'dtl_b', label: '3. Parts, Sublet & Misc' },
@@ -1137,10 +1412,10 @@ export default function AdvisorReportsPage() {
                   <button
                     className="btn-secondary"
                     onClick={() => {
-                      if (advSubTab === 'overview') handleExport('csv', 'Adv_Sales_Perf_Overview', adv1Cols, adv1Rows);
                       if (advSubTab === 'dtl_a') handleExport('csv', 'Adv_Sales_Perf_Labour', adv2Cols, adv2Rows);
-                      if (advSubTab === 'dtl_b') handleExport('csv', 'Adv_Sales_Perf_Parts', adv3Cols, adv3Rows);
-                      if (advSubTab === 'csi') handleExport('csv', 'Adv_Sales_Perf_CSI', adv4Cols, adv4Rows);
+                      else if (advSubTab === 'dtl_b') handleExport('csv', 'Adv_Sales_Perf_Parts', adv3Cols, adv3Rows);
+                      else if (advSubTab === 'csi') handleExport('csv', 'Adv_Sales_Perf_CSI', adv4Cols, adv4Rows);
+                      else handleExport('csv', 'Adv_Sales_Perf_Overview', adv1Cols, adv1Rows);
                     }}
                   >
                     📥 Download CSV
@@ -1148,10 +1423,10 @@ export default function AdvisorReportsPage() {
                   <button
                     className="btn-secondary"
                     onClick={() => {
-                      if (advSubTab === 'overview') handleExport('xls', 'Adv_Sales_Perf_Overview', adv1Cols, adv1Rows);
                       if (advSubTab === 'dtl_a') handleExport('xls', 'Adv_Sales_Perf_Labour', adv2Cols, adv2Rows);
-                      if (advSubTab === 'dtl_b') handleExport('xls', 'Adv_Sales_Perf_Parts', adv3Cols, adv3Rows);
-                      if (advSubTab === 'csi') handleExport('xls', 'Adv_Sales_Perf_CSI', adv4Cols, adv4Rows);
+                      else if (advSubTab === 'dtl_b') handleExport('xls', 'Adv_Sales_Perf_Parts', adv3Cols, adv3Rows);
+                      else if (advSubTab === 'csi') handleExport('xls', 'Adv_Sales_Perf_CSI', adv4Cols, adv4Rows);
+                      else handleExport('xls', 'Adv_Sales_Perf_Overview', adv1Cols, adv1Rows);
                     }}
                   >
                     📊 Download XLS
@@ -1159,129 +1434,56 @@ export default function AdvisorReportsPage() {
                 </div>
               </div>
 
-              {/* Sub-Table 1: Overview */}
-              {advSubTab === 'overview' && (
-                <div className="report-card">
-                  <div className="table-wrapper">
-                    <table className="report-table">
-                      <thead>
-                        <tr>
-                          {adv1Cols.map((c: any, i: number) => (
-                            <th key={i} className={c.type === 'number' ? 'text-right' : ''} dangerouslySetInnerHTML={{ __html: c.label }} />
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {adv1Rows
-                          .filter((r: any) => (searchTerm ? (r.c[0]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) : true))
-                          .map((r: any, idx: number) => (
-                            <tr key={idx}>
-                              {r.c.map((cell: any, cIdx: number) => (
-                                <td key={cIdx} className={adv1Cols[cIdx]?.type === 'number' ? 'text-right' : ''} style={{ fontWeight: cIdx <= 1 ? 600 : 400 }}>
-                                  {cell?.f || (typeof cell?.v === 'number' ? cell.v.toLocaleString() : cell?.v ?? '')}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                      </tbody>
-                      {renderDynamicFooter(adv1Cols, adv1Rows, true)}
-                    </table>
+              {(() => {
+                const hideLoc = !isGroup ? [1] : [];
+                const renderAdvTable = (title: string, cols: any[], rows: any[]) => (
+                  <div className="report-card" style={{ marginBottom: '18px' }}>
+                    <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#2c5e9e', marginBottom: '10px' }}>{title}</h3>
+                    <div className="table-wrapper">
+                      <table className="report-table">
+                        <thead>
+                          <tr>
+                            {cols.map((c: any, i: number) =>
+                              hideLoc.includes(i) ? null : (
+                                <th key={i} className={c.type === 'number' ? 'text-right' : ''} dangerouslySetInnerHTML={{ __html: c.label }} />
+                              ),
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows
+                            .filter((r: any) => (searchTerm ? (r.c[0]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) : true))
+                            .map((r: any, idx: number) => (
+                              <tr key={idx}>
+                                {r.c.map((cell: any, cIdx: number) =>
+                                  hideLoc.includes(cIdx) ? null : (
+                                    <td key={cIdx} className={cols[cIdx]?.type === 'number' ? 'text-right' : ''} style={{ fontWeight: cIdx <= 1 ? 600 : 400 }}>
+                                      {cell?.f || (typeof cell?.v === 'number' ? cell.v.toLocaleString() : cell?.v ?? '')}
+                                    </td>
+                                  ),
+                                )}
+                              </tr>
+                            ))}
+                        </tbody>
+                        {renderDynamicFooter(cols, rows, isGroup, hideLoc)}
+                      </table>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
 
-              {/* Sub-Table 2: Detail Table A */}
-              {advSubTab === 'dtl_a' && (
-                <div className="report-card">
-                  <div className="table-wrapper">
-                    <table className="report-table">
-                      <thead>
-                        <tr>
-                          {adv2Cols.map((c: any, i: number) => (
-                            <th key={i} className={c.type === 'number' ? 'text-right' : ''} dangerouslySetInnerHTML={{ __html: c.label }} />
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {adv2Rows
-                          .filter((r: any) => (searchTerm ? (r.c[0]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) : true))
-                          .map((r: any, idx: number) => (
-                            <tr key={idx}>
-                              {r.c.map((cell: any, cIdx: number) => (
-                                <td key={cIdx} className={adv2Cols[cIdx]?.type === 'number' ? 'text-right' : ''} style={{ fontWeight: cIdx <= 1 ? 600 : 400 }}>
-                                  {cell?.f || (typeof cell?.v === 'number' ? cell.v.toLocaleString() : cell?.v ?? '')}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                      </tbody>
-                      {renderDynamicFooter(adv2Cols, adv2Rows, true)}
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* Sub-Table 3: Detail Table B */}
-              {advSubTab === 'dtl_b' && (
-                <div className="report-card">
-                  <div className="table-wrapper">
-                    <table className="report-table">
-                      <thead>
-                        <tr>
-                          {adv3Cols.map((c: any, i: number) => (
-                            <th key={i} className={c.type === 'number' ? 'text-right' : ''} dangerouslySetInnerHTML={{ __html: c.label }} />
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {adv3Rows
-                          .filter((r: any) => (searchTerm ? (r.c[0]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) : true))
-                          .map((r: any, idx: number) => (
-                            <tr key={idx}>
-                              {r.c.map((cell: any, cIdx: number) => (
-                                <td key={cIdx} className={adv3Cols[cIdx]?.type === 'number' ? 'text-right' : ''} style={{ fontWeight: cIdx <= 1 ? 600 : 400 }}>
-                                  {cell?.f || (typeof cell?.v === 'number' ? cell.v.toLocaleString() : cell?.v ?? '')}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                      </tbody>
-                      {renderDynamicFooter(adv3Cols, adv3Rows, true)}
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* Sub-Table 4: CSI */}
-              {advSubTab === 'csi' && (
-                <div className="report-card">
-                  <div className="table-wrapper">
-                    <table className="report-table">
-                      <thead>
-                        <tr>
-                          {adv4Cols.map((c: any, i: number) => (
-                            <th key={i} className={c.type === 'number' ? 'text-right' : ''} dangerouslySetInnerHTML={{ __html: c.label }} />
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {adv4Rows
-                          .filter((r: any) => (searchTerm ? (r.c[0]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) : true))
-                          .map((r: any, idx: number) => (
-                            <tr key={idx}>
-                              {r.c.map((cell: any, cIdx: number) => (
-                                <td key={cIdx} className={adv4Cols[cIdx]?.type === 'number' ? 'text-right' : ''} style={{ fontWeight: cIdx <= 1 ? 600 : 400 }}>
-                                  {cell?.f || (typeof cell?.v === 'number' ? cell.v.toLocaleString() : cell?.v ?? '')}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                      </tbody>
-                      {renderDynamicFooter(adv4Cols, adv4Rows, true)}
-                    </table>
-                  </div>
-                </div>
-              )}
+                return (
+                  <>
+                    {(advSubTab === 'all' || advSubTab === 'overview') &&
+                      renderAdvTable('1. Overview (RO & Svc GP)', adv1Cols, adv1Rows)}
+                    {(advSubTab === 'all' || advSubTab === 'dtl_a') &&
+                      renderAdvTable('2. Labour Detail (Sold / Clocked / Eff)', adv2Cols, adv2Rows)}
+                    {(advSubTab === 'all' || advSubTab === 'dtl_b') &&
+                      renderAdvTable('3. Parts, POL, Sublet & Misc', adv3Cols, adv3Rows)}
+                    {(advSubTab === 'all' || advSubTab === 'csi') &&
+                      renderAdvTable('4. CSI & RO Volume', adv4Cols, adv4Rows)}
+                  </>
+                );
+              })()}
             </div>
           )}
 
@@ -1290,7 +1492,7 @@ export default function AdvisorReportsPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
                 <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#1a365d' }}>
-                  On Time Performance Analysis
+                  Advisor On Time Performance
                 </h2>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input
@@ -1310,39 +1512,52 @@ export default function AdvisorReportsPage() {
                 </div>
               </div>
 
-              <div className="report-card">
-                <div className="table-wrapper">
-                  <table className="report-table">
-                    <thead>
-                      <tr>
-                        {onTimeCols.map((c: any, i: number) => (
-                          <th key={i} className={c.type === 'number' ? 'text-right' : ''} dangerouslySetInnerHTML={{ __html: c.label }} />
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {onTimeRows
-                        .filter((r: any) => (searchTerm ? (r.c[0]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) : true))
-                        .map((r: any, idx: number) => (
-                          <tr key={idx}>
-                            {r.c.map((cell: any, cIdx: number) => (
-                              <td key={cIdx} className={onTimeCols[cIdx]?.type === 'number' ? 'text-right' : ''} style={{ fontWeight: cIdx <= 1 ? 600 : 400 }}>
-                                {cIdx === 5 ? (
-                                  <span className={`badge ${parseFloat(cell?.f || '0') >= 70 ? 'badge-green' : parseFloat(cell?.f || '0') >= 50 ? 'badge-blue' : 'badge-red'}`}>
-                                    {cell?.f || cell?.v}
-                                  </span>
-                                ) : (
-                                  cell?.f || (typeof cell?.v === 'number' ? cell.v.toLocaleString() : cell?.v ?? '')
+              {(() => {
+                const hideLoc = !isGroup ? [1] : [];
+                const visibleOnTime = onTimeRows.filter((r: any) =>
+                  searchTerm ? (r.c[0]?.v || '').toLowerCase().includes(searchTerm.toLowerCase()) : true,
+                );
+                return (
+                  <>
+                    <div className="report-card">
+                      <div className="table-wrapper">
+                        <table className="report-table">
+                          <thead>
+                            <tr>
+                              {onTimeCols.map((c: any, i: number) =>
+                                hideLoc.includes(i) ? null : (
+                                  <th key={i} className={c.type === 'number' ? 'text-right' : ''} dangerouslySetInnerHTML={{ __html: c.label }} />
+                                ),
+                              )}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {visibleOnTime.map((r: any, idx: number) => (
+                              <tr key={idx}>
+                                {r.c.map((cell: any, cIdx: number) =>
+                                  hideLoc.includes(cIdx) ? null : (
+                                    <td key={cIdx} className={onTimeCols[cIdx]?.type === 'number' ? 'text-right' : ''} style={{ fontWeight: cIdx <= 1 ? 600 : 400 }}>
+                                      {cIdx === 5 ? (
+                                        <span className={`badge ${parseFloat(cell?.f || '0') >= 70 ? 'badge-green' : parseFloat(cell?.f || '0') >= 50 ? 'badge-blue' : 'badge-red'}`}>
+                                          {cell?.f || cell?.v}
+                                        </span>
+                                      ) : (
+                                        cell?.f || (typeof cell?.v === 'number' ? cell.v.toLocaleString() : cell?.v ?? '')
+                                      )}
+                                    </td>
+                                  ),
                                 )}
-                              </td>
+                              </tr>
                             ))}
-                          </tr>
-                        ))}
-                    </tbody>
-                    {renderDynamicFooter(onTimeCols, onTimeRows, true)}
-                  </table>
-                </div>
-              </div>
+                          </tbody>
+                          {renderDynamicFooter(onTimeCols, onTimeRows, isGroup, hideLoc)}
+                        </table>
+                      </div>
+                    </div>
+                    <OnTimeBarChart rows={visibleOnTime} />
+                  </>
+                );
+              })()}
             </div>
           )}
 
@@ -1351,7 +1566,7 @@ export default function AdvisorReportsPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
                 <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#1a365d' }}>
-                  Misc Sales Analysis by Account &amp; Sale Type
+                  Misc Sales Analysis
                 </h2>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input

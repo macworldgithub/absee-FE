@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 export interface ChartPoint {
   techName: string;
@@ -13,46 +13,72 @@ interface ComboChartProps {
   height?: number;
 }
 
-export default function ComboChart({ data, height = 480 }: ComboChartProps) {
+export default function ComboChart({ data, height = 460 }: ComboChartProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(1160);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0) {
+        setContainerWidth(Math.max(600, Math.floor(el.clientWidth)));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.floor(entry.contentRect.width);
+        if (w > 0) setContainerWidth(Math.max(600, w));
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [data.length]);
 
   if (!data || data.length === 0) {
     return <div style={{ padding: '40px', textAlign: 'center', color: '#718096' }}>No chart data available</div>;
   }
 
-  // Left Axis: Close WIP $ (Max 10000)
-  const maxDollars = 10000;
-  // Right Axis: Close WIP Hrs (Max 200)
-  const maxHours = 200;
+  // Dynamic Ceilings: Left Axis Close WIP $, Right Axis Close WIP Hrs
+  const rawMaxDollars = Math.max(1000, ...data.map((d) => Math.max(0, d.closeWipDollars || 0)));
+  const maxDollars = Math.max(2000, Math.ceil((rawMaxDollars * 1.1) / 1000) * 1000);
+  const rawMaxHours = Math.max(10, ...data.map((d) => Math.max(0, d.closeWipHours || 0)));
+  const maxHours = Math.max(20, Math.ceil((rawMaxHours * 1.15) / 20) * 20);
+  const tickCount = 5;
+  const ticks = Array.from({ length: tickCount + 1 }, (_, i) => (maxDollars / tickCount) * i);
 
-  const chartMargin = { top: 40, right: 60, bottom: 120, left: 70 };
-  const totalWidth = Math.max(1200, data.length * 28);
-  const chartWidth = totalWidth - chartMargin.left - chartMargin.right;
+  const chartMargin = { top: 28, right: 56, bottom: 118, left: 68 };
+  const minPerTech = data.length <= 32 ? 36 : 30;
+  const totalWidth = Math.max(containerWidth, data.length * minPerTech + chartMargin.left + chartMargin.right);
+  const chartWidth = Math.max(200, totalWidth - chartMargin.left - chartMargin.right);
   const chartHeight = height - chartMargin.top - chartMargin.bottom;
 
   // X step
   const stepX = chartWidth / data.length;
-  const barWidth = Math.max(10, Math.min(18, stepX * 0.6));
+  const barWidth = Math.max(8, Math.min(22, stepX * 0.55));
 
   // Points for line
   const linePoints = data.map((d, i) => {
     const x = chartMargin.left + i * stepX + stepX / 2;
-    const y = chartMargin.top + chartHeight - (Math.min(maxHours, d.closeWipHours) / maxHours) * chartHeight;
+    const y = chartMargin.top + chartHeight - (Math.min(maxHours, Math.max(0, d.closeWipHours || 0)) / maxHours) * chartHeight;
     return { x, y, ...d };
   });
 
   const polylineStr = linePoints.map((p) => `${p.x},${p.y}`).join(' ');
 
   return (
-    <div className="chart-container" style={{ overflowX: 'auto', background: '#ffffff', borderRadius: '6px' }}>
+    <div ref={containerRef} className="chart-container" style={{ overflowX: 'auto', width: '100%', background: '#ffffff', borderRadius: '6px' }}>
       {/* Legend */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '30px', padding: '12px 0 6px 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '30px', padding: '8px 0 4px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600 }}>
           <span style={{ display: 'inline-block', width: '16px', height: '14px', background: '#3366cc', borderRadius: '2px' }} />
           <span>Close WIP $</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '22px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '22px', position: 'relative' }}>
             <span style={{ width: '20px', height: '2px', background: '#dc3912', display: 'inline-block' }} />
             <span style={{ width: '8px', height: '8px', background: '#dc3912', borderRadius: '50%', position: 'absolute' }} />
           </span>
@@ -60,13 +86,13 @@ export default function ComboChart({ data, height = 480 }: ComboChartProps) {
         </div>
       </div>
 
-      <svg width={totalWidth} height={height} style={{ overflow: 'visible' }}>
+      <svg width={totalWidth} height={height} style={{ display: 'block' }} onMouseLeave={() => setHoveredIdx(null)}>
         {/* Horizontal Gridlines & Y-Axis Labels */}
-        {[0, 2000, 4000, 6000, 8000, 10000].map((val) => {
+        {ticks.map((val, idx) => {
           const y = chartMargin.top + chartHeight - (val / maxDollars) * chartHeight;
-          const hrsVal = (val / maxDollars) * maxHours;
+          const hrsVal = Math.round((maxHours / tickCount) * idx);
           return (
-            <g key={val}>
+            <g key={idx}>
               <line
                 x1={chartMargin.left}
                 y1={y}
@@ -84,7 +110,7 @@ export default function ComboChart({ data, height = 480 }: ComboChartProps) {
                 fill="#4a5568"
                 fontWeight="500"
               >
-                ${val.toLocaleString()}
+                ${Math.round(val).toLocaleString()}
               </text>
               {/* Right Y Axis Label (Hrs) */}
               <text
@@ -122,22 +148,28 @@ export default function ComboChart({ data, height = 480 }: ComboChartProps) {
         {/* Bars (Close WIP $) */}
         {data.map((d, i) => {
           const x = chartMargin.left + i * stepX + (stepX - barWidth) / 2;
-          const barHeight = (Math.min(maxDollars, d.closeWipDollars) / maxDollars) * chartHeight;
+          const barHeight = (Math.min(maxDollars, Math.max(0, d.closeWipDollars || 0)) / maxDollars) * chartHeight;
           const y = chartMargin.top + chartHeight - barHeight;
           const isHovered = hoveredIdx === i;
 
           return (
-            <rect
-              key={`bar-${i}`}
-              x={x}
-              y={y}
-              width={barWidth}
-              height={Math.max(1, barHeight)}
-              fill={isHovered ? '#25528c' : '#3366cc'}
-              style={{ cursor: 'pointer', transition: 'fill 0.15s' }}
-              onMouseEnter={() => setHoveredIdx(i)}
-              onMouseLeave={() => setHoveredIdx(null)}
-            />
+            <g key={`bar-col-${i}`} onMouseEnter={() => setHoveredIdx(i)} style={{ cursor: 'pointer' }}>
+              <rect
+                x={chartMargin.left + i * stepX}
+                y={chartMargin.top}
+                width={stepX}
+                height={chartHeight}
+                fill="transparent"
+              />
+              <rect
+                x={x}
+                y={y}
+                width={barWidth}
+                height={Math.max(1, barHeight)}
+                fill={isHovered ? '#25528c' : '#3366cc'}
+                style={{ transition: 'fill 0.15s' }}
+              />
+            </g>
           );
         })}
 
@@ -146,6 +178,7 @@ export default function ComboChart({ data, height = 480 }: ComboChartProps) {
           fill="none"
           stroke="#dc3912"
           strokeWidth="2.5"
+          style={{ pointerEvents: 'none' }}
           points={polylineStr}
         />
 
@@ -157,13 +190,12 @@ export default function ComboChart({ data, height = 480 }: ComboChartProps) {
               key={`circle-${i}`}
               cx={p.x}
               cy={p.y}
-              r={isHovered ? 6 : 4}
+              r={isHovered ? 6 : 3.5}
               fill="#dc3912"
               stroke="#ffffff"
               strokeWidth="1.5"
               style={{ cursor: 'pointer', transition: 'r 0.15s' }}
               onMouseEnter={() => setHoveredIdx(i)}
-              onMouseLeave={() => setHoveredIdx(null)}
             />
           );
         })}
@@ -179,14 +211,13 @@ export default function ComboChart({ data, height = 480 }: ComboChartProps) {
               key={`label-${i}`}
               x={x}
               y={y}
-              transform={`rotate(-50, ${x}, ${y})`}
+              transform={`rotate(-48, ${x}, ${y})`}
               textAnchor="end"
-              fontSize="10"
+              fontSize={isHovered ? '11' : '10'}
               fontWeight={isHovered ? '700' : '500'}
               fill={isHovered ? '#1a365d' : '#4a5568'}
               style={{ cursor: 'pointer' }}
               onMouseEnter={() => setHoveredIdx(i)}
-              onMouseLeave={() => setHoveredIdx(null)}
             >
               {d.techName}
             </text>
