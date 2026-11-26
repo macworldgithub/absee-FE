@@ -23,6 +23,7 @@ export default function TechnicianPerformancePage() {
   
   // Interactive Filters & Toggles
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showWeighted, setShowWeighted] = useState(false);
   const [showConsolidated, setShowConsolidated] = useState(false);
   const [splitUnapp, setSplitUnapp] = useState(false);
@@ -48,6 +49,11 @@ export default function TechnicianPerformancePage() {
   const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
+  useEffect(() => {
     fetch('http://localhost:3001/api/reports/periods')
       .then((r) => r.json())
       .then((list) => {
@@ -59,9 +65,14 @@ export default function TechnicianPerformancePage() {
   useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
-        const res = await fetch(`http://localhost:3001/api/reports/technician-performance?dealerId=${dealerId}${pq}`);
+        const params = new URLSearchParams({ dealerId: String(dealerId) });
+        if (selectedPeriod) params.set('period', selectedPeriod);
+        if (rangeMode && toPeriod) params.set('toPeriod', toPeriod);
+        if (showLastDayTrading && !rangeMode) params.set('lastDay', 'true');
+        if (excludeInactive) params.set('excludeInactive', 'true');
+        if (selectedSaleType !== 'All Sale Types') params.set('saleType', selectedSaleType);
+        if (debouncedSearch) params.set('search', debouncedSearch);
+        const res = await fetch(`http://localhost:3001/api/reports/technician-performance?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -71,13 +82,13 @@ export default function TechnicianPerformancePage() {
       }
     }
     loadData();
-  }, [dealerId, selectedPeriod]);
+  }, [dealerId, selectedPeriod, rangeMode, toPeriod, showLastDayTrading, excludeInactive, selectedSaleType, debouncedSearch]);
 
   const toggleGroup = (loc: string) => {
     setExpanded((prev) => ({ ...prev, [loc]: !prev[loc] }));
   };
 
-  const activeSlice = showLastDayTrading && !rangeMode && data?.lastDay ? data.lastDay : data;
+  const activeSlice = data;
   const chartTable1: TechRow[] = activeSlice?.chartTable1?.rows || [];
   const chartTable2: TechRow[] = activeSlice?.chartTable2?.rows || [];
   const rawRows: TechRow[] = activeSlice?.dataTable?.rows || [];
@@ -300,13 +311,13 @@ export default function TechnicianPerformancePage() {
         </div>
       </div>
 
-      {loading && (
+      {loading && !data && (
         <div style={{ padding: '80px', textAlign: 'center', color: '#2c5e9e', fontSize: '15px' }}>
           ⏳ Loading Technician Performance Data for {dealerName}...
         </div>
       )}
 
-      {data && !loading && (
+      {data && (
         <>
           {/* Executive KPI Summary Header Cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '20px' }}>

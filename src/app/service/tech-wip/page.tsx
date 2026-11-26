@@ -12,6 +12,13 @@ export default function TechWipPage() {
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState('');
   const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
   useEffect(() => {
     fetch('http://localhost:3001/api/reports/periods')
@@ -25,9 +32,10 @@ export default function TechWipPage() {
   useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const pq = period ? `&period=${encodeURIComponent(period)}` : '';
-        const res = await fetch(`http://localhost:3001/api/reports/tech-wip?dealerId=${dealerId}${pq}`);
+        const params = new URLSearchParams({ dealerId: String(dealerId) });
+        if (period) params.set('period', period);
+        if (debouncedSearch) params.set('search', debouncedSearch);
+        const res = await fetch(`http://localhost:3001/api/reports/tech-wip?${params.toString()}`);
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
         const json = await res.json();
         setData(json);
@@ -39,7 +47,7 @@ export default function TechWipPage() {
       }
     }
     loadData();
-  }, [dealerId, period]);
+  }, [dealerId, period, debouncedSearch]);
 
   return (
     <div className="page-container">
@@ -69,7 +77,7 @@ export default function TechWipPage() {
         </div>
       </div>
 
-      {loading && (
+      {loading && !data && (
         <div style={{ padding: '60px', textAlign: 'center', color: '#2c5e9e', fontSize: '16px', fontWeight: 600 }}>
           ⏳ Loading Tech WIP Hours for {dealerName} from NestJS API...
         </div>
@@ -81,7 +89,7 @@ export default function TechWipPage() {
         </div>
       )}
 
-      {data && !loading && (
+      {data && (
         <>
           {/* Dual-Axis Combo Chart */}
           <div className="report-card">
@@ -93,6 +101,8 @@ export default function TechWipPage() {
             technicians={data.technicians || []}
             dealerships={data.dealerships || []}
             totals={data.totals}
+            searchTerm={searchTerm}
+            onSearchChange={setSearchTerm}
           />
         </>
       )}

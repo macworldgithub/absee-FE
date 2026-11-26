@@ -10,15 +10,56 @@ export default function OpenRoPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
+  const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
+  const [selectedPeriod, setSelectedPeriod] = useState('');
   const [selectedMake, setSelectedMake] = useState('Filter Makes');
   const [selectedDept, setSelectedDept] = useState('Filter Departments');
   const [selectedCat, setSelectedCat] = useState('Filter Categories');
+  const [colFilters, setColFilters] = useState({
+    dealer: '',
+    department: '',
+    category: '',
+    ageCat: '',
+    advisor: '',
+    partBo: '',
+    make: '',
+    search: '',
+  });
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(colFilters.search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [colFilters.search]);
+
+  useEffect(() => {
+    fetch('http://localhost:3001/api/reports/periods')
+      .then((r) => r.json())
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPeriods(list);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/open-ro?dealerId=${dealerId}`);
+        setLoading((prev) => (data ? prev : true));
+        const params = new URLSearchParams({ dealerId: String(dealerId) });
+        if (selectedPeriod) params.set('period', selectedPeriod);
+        const effMake = colFilters.make || (selectedMake !== 'Filter Makes' ? selectedMake : '');
+        const effDept = colFilters.department || (selectedDept !== 'Filter Departments' ? selectedDept : '');
+        const effCat = colFilters.category || (selectedCat !== 'Filter Categories' ? selectedCat : '');
+        if (effMake) params.set('make', effMake);
+        if (effDept) params.set('department', effDept);
+        if (effCat) params.set('category', effCat);
+        if (colFilters.dealer) params.set('dealer', colFilters.dealer);
+        if (colFilters.ageCat) params.set('ageCat', colFilters.ageCat);
+        if (colFilters.advisor) params.set('advisor', colFilters.advisor);
+        if (colFilters.partBo) params.set('partBo', colFilters.partBo);
+        if (debouncedSearch) params.set('search', debouncedSearch);
+
+        const res = await fetch(`http://localhost:3001/api/reports/open-ro?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -28,7 +69,21 @@ export default function OpenRoPage() {
       }
     }
     loadData();
-  }, [dealerId]);
+  }, [
+    dealerId,
+    selectedPeriod,
+    selectedMake,
+    selectedDept,
+    selectedCat,
+    colFilters.dealer,
+    colFilters.department,
+    colFilters.category,
+    colFilters.ageCat,
+    colFilters.advisor,
+    colFilters.partBo,
+    colFilters.make,
+    debouncedSearch,
+  ]);
 
   const roCount = data?.roCountByAge || { rows: [], totals: {}, percentages: {} };
   const roRevenue = data?.roRevenueByAge || { rows: [], totals: {} };
@@ -63,9 +118,17 @@ export default function OpenRoPage() {
 
         {/* Filter Bar matching screenshot */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '6px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', padding: '4px 10px', fontSize: '12px', fontWeight: 600 }}>
-            Current Report <span style={{ marginLeft: '8px', color: '#a0aec0', cursor: 'pointer' }}>✕</span>
-          </div>
+          <select
+            className="filter-select"
+            value={selectedPeriod}
+            onChange={(e) => setSelectedPeriod(e.target.value)}
+            style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 600 }}
+          >
+            <option value="">Latest Synced Report</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
 
           <select 
             className="filter-select" 
@@ -74,8 +137,9 @@ export default function OpenRoPage() {
             style={{ padding: '4px 12px', fontSize: '12px' }}
           >
             <option>Filter Makes</option>
-            <option>Hyundai</option>
-            <option>Chery</option>
+            {(data?.filterOptions?.makes || ['Hyundai', 'Chery']).map((m: string) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
           </select>
 
           <select 
@@ -85,8 +149,9 @@ export default function OpenRoPage() {
             style={{ padding: '4px 12px', fontSize: '12px' }}
           >
             <option>Filter Departments</option>
-            <option>Service</option>
-            <option>Warranty</option>
+            {(data?.filterOptions?.departments || ['SERVICE']).map((d: string) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
           </select>
 
           <select 
@@ -96,13 +161,18 @@ export default function OpenRoPage() {
             style={{ padding: '4px 12px', fontSize: '12px' }}
           >
             <option>Filter Categories</option>
-            <option>Customer</option>
-            <option>Internal</option>
-            <option>Warranty</option>
+            {(data?.filterOptions?.categories || ['In Progress', 'Internal', 'Warranty']).map((c: string) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
           </select>
 
           <span 
-            onClick={() => { setSelectedMake('Filter Makes'); setSelectedDept('Filter Departments'); setSelectedCat('Filter Categories'); }}
+            onClick={() => {
+              setSelectedMake('Filter Makes');
+              setSelectedDept('Filter Departments');
+              setSelectedCat('Filter Categories');
+              setColFilters({ dealer: '', department: '', category: '', ageCat: '', advisor: '', partBo: '', make: '', search: '' });
+            }}
             style={{ color: '#2c5e9e', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
           >
             reset
@@ -110,13 +180,13 @@ export default function OpenRoPage() {
         </div>
       </div>
 
-      {loading && (
+      {loading && !data && (
         <div style={{ padding: '80px', textAlign: 'center', color: '#2c5e9e', fontSize: '15px' }}>
           ⏳ Loading Open RO Report Data...
         </div>
       )}
 
-      {data && !loading && (
+      {data && (
         <>
           {/* Executive KPI Summary Cards */}
           {(() => {
@@ -609,7 +679,12 @@ export default function OpenRoPage() {
           </div>
 
           {/* Granular Open RO Data Table */}
-          <OpenRoDataTable data={data?.dataTable || []} />
+          <OpenRoDataTable
+            data={data?.dataTable || []}
+            filterOptions={data?.filterOptions}
+            filters={colFilters}
+            onFiltersChange={setColFilters}
+          />
         </>
       )}
     </div>

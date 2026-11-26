@@ -14,15 +14,25 @@ export default function PartsInventoryAnalysisPage() {
   const [selectedPeriod, setSelectedPeriod] = useState('All');
   const [incNegQoh, setIncNegQoh] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [downloadOpen, setDownloadOpen] = useState(false);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-inventory?dealerId=${dealerId}`);
+        const params = new URLSearchParams({ dealerId: String(dealerId), ageCalc });
+        if (selectedMake !== 'All') params.set('make', selectedMake);
+        if (selectedPeriod !== 'All') params.set('agePeriod', selectedPeriod);
+        if (!incNegQoh) params.set('incNegQoh', 'false');
+        if (debouncedSearch) params.set('search', debouncedSearch);
+        const res = await fetch(`http://localhost:3001/api/reports/parts-inventory?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -32,10 +42,11 @@ export default function PartsInventoryAnalysisPage() {
       }
     }
     loadData();
-  }, [dealerId]);
+  }, [dealerId, selectedMake, selectedPeriod, incNegQoh, ageCalc, debouncedSearch]);
 
-  // Dynamically extract available makes from whatever data is loaded
-  const availableMakes = useMemo(() => {
+  // Dynamically extract available makes from backend filterOptions or loaded data
+  const availableMakes = useMemo<string[]>(() => {
+    if (data?.filterOptions?.makes?.length) return data.filterOptions.makes;
     const set = new Set<string>();
     (data?.summaryByMake || []).forEach((item: any) => { if (item.make) set.add(item.make); });
     (data?.summaryByAge || []).forEach((grp: any) => {
@@ -48,8 +59,9 @@ export default function PartsInventoryAnalysisPage() {
     return list.length > 0 ? list.sort() : ['CHERY', 'HYUNDAI', 'NON GENUINE', 'TYRES'];
   }, [data]);
 
-  // Dynamically extract available periods from whatever data is loaded
-  const availablePeriods = useMemo(() => {
+  // Dynamically extract available periods from backend filterOptions or loaded data
+  const availablePeriods = useMemo<string[]>(() => {
+    if (data?.filterOptions?.agePeriods?.length) return data.filterOptions.agePeriods;
     const set = new Set<string>();
     (data?.summaryByAge || []).forEach((grp: any) => { if (grp.period) set.add(grp.period); });
     (data?.summaryByMake || []).forEach((item: any) => {

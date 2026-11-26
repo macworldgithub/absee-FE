@@ -9,15 +9,29 @@ export default function OpenWtyPage() {
   const { dealerId, dealerName } = useDealer();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
+  const [selectedPeriod, setSelectedPeriod] = useState('');
   const [selectedMake, setSelectedMake] = useState('Filter Makes');
   const [selectedCat, setSelectedCat] = useState('Filter Categories');
   const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
+    fetch('http://localhost:3001/api/reports/periods')
+      .then((r) => r.json())
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPeriods(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/open-wty?dealerId=${dealerId}`);
+        const params = new URLSearchParams({ dealerId: String(dealerId) });
+        if (selectedPeriod) params.set('period', selectedPeriod);
+        if (selectedMake !== 'Filter Makes') params.set('make', selectedMake);
+        if (selectedCat !== 'Filter Categories') params.set('category', selectedCat);
+        const res = await fetch(`http://localhost:3001/api/reports/open-wty?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -27,7 +41,7 @@ export default function OpenWtyPage() {
       }
     }
     loadData();
-  }, [dealerId]);
+  }, [dealerId, selectedPeriod, selectedMake, selectedCat]);
 
   const roTotals = data?.roTotalsByClaimStatus || { rows: [], grandTotal: {}, percentages: {}, pieChart: [] };
   const wtyCosts = data?.wtyCostByClaimStatus || { rows: [], grandTotal: {}, pieChart: [] };
@@ -91,9 +105,17 @@ export default function OpenWtyPage() {
 
         {/* Filter bar matching screenshot */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '6px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', background: '#fff', border: '1px solid #cbd5e0', borderRadius: '4px', padding: '4px 10px', fontSize: '12px', fontWeight: 600 }}>
-            Current Report <span style={{ marginLeft: '8px', color: '#a0aec0', cursor: 'pointer' }}>✕</span>
-          </div>
+          <select
+            className="filter-select"
+            value={selectedPeriod}
+            onChange={(e) => setSelectedPeriod(e.target.value)}
+            style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 600 }}
+          >
+            <option value="">Latest Synced Report</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
 
           <select 
             className="filter-select" 
@@ -102,8 +124,9 @@ export default function OpenWtyPage() {
             style={{ padding: '4px 12px', fontSize: '12px' }}
           >
             <option>Filter Makes</option>
-            <option>Hyundai</option>
-            <option>Chery</option>
+            {(data?.filterOptions?.makes || ['Hyundai', 'Chery']).map((m: string) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
           </select>
 
           <select 
@@ -113,8 +136,9 @@ export default function OpenWtyPage() {
             style={{ padding: '4px 12px', fontSize: '12px' }}
           >
             <option>Filter Categories</option>
-            <option>Warranty</option>
-            <option>Customer</option>
+            {(data?.filterOptions?.categories || ['Warranty', 'In Progress', 'Internal']).map((c: string) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
           </select>
 
           <span 
@@ -126,13 +150,13 @@ export default function OpenWtyPage() {
         </div>
       </div>
 
-      {loading && (
+      {loading && !data && (
         <div style={{ padding: '80px', textAlign: 'center', color: '#2c5e9e', fontSize: '15px' }}>
           ⏳ Loading Open Warranty Analysis Data...
         </div>
       )}
 
-      {data && !loading && (
+      {data && (
         <>
           {/* Executive KPI Summary Cards */}
           {(() => {

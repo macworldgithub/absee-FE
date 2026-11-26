@@ -6,8 +6,6 @@ import Link from 'next/link';
 export default function HomePage() {
   const [dealers, setDealers] = useState<any[]>([]);
   const [apiStatus, setApiStatus] = useState<string>('Checking...');
-  const [syncing, setSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
   useEffect(() => {
     async function checkApi() {
@@ -26,24 +24,6 @@ export default function HomePage() {
     }
     checkApi();
   }, []);
-
-  const triggerSync = async () => {
-    try {
-      setSyncing(true);
-      const res = await fetch('http://localhost:3001/api/reports/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source: 'Neximet / DMS', timestamp: new Date().toISOString() }),
-      });
-      const json = await res.json();
-      setSyncMessage(`✓ Sync Successful: ${json.recordsUpdated} records verified and updated.`);
-      setTimeout(() => setSyncMessage(null), 5000);
-    } catch (e: any) {
-      setSyncMessage('Sync failed: Could not reach backend');
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const reports = [
     {
@@ -114,22 +94,14 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div style={{ background: 'rgba(0,0,0,0.2)', padding: '16px', borderRadius: '8px', minWidth: '240px' }}>
+          <div style={{ background: 'rgba(0,0,0,0.2)', padding: '16px 20px', borderRadius: '8px', minWidth: '210px' }}>
             <div style={{ fontSize: '11px', textTransform: 'uppercase', opacity: 0.8, fontWeight: 700 }}>System Status</div>
             <div style={{ fontSize: '14px', fontWeight: 700, color: '#a7f3d0', marginTop: '4px' }}>
               ● {apiStatus}
             </div>
-            <button
-              onClick={triggerSync}
-              disabled={syncing}
-              className="btn-primary"
-              style={{ marginTop: '12px', width: '100%', justifyContent: 'center' }}
-            >
-              {syncing ? '🔄 Syncing...' : '🔄 Run Data Sync Now'}
-            </button>
-            {syncMessage && (
-              <div style={{ marginTop: '8px', fontSize: '11px', color: '#a7f3d0', textAlign: 'center' }}>
-                {syncMessage}
+            {dealers.length > 0 && (
+              <div style={{ fontSize: '11px', opacity: 0.85, marginTop: '6px' }}>
+                {dealers.length} Dealerships Connected
               </div>
             )}
           </div>

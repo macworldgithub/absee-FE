@@ -31,16 +31,23 @@ export interface WipTableProps {
   technicians: TechnicianRow[];
   dealerships: DealershipSummary[];
   totals: DealershipSummary;
+  searchTerm?: string;
+  onSearchChange?: (val: string) => void;
 }
 
-export default function WipTable({ technicians, dealerships, totals }: WipTableProps) {
+export default function WipTable({ technicians, dealerships, totals, searchTerm: controlledSearch, onSearchChange }: WipTableProps) {
   // Expansion state for dealerships matching screenshot (collapsed initially)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     'Cranbourne Hyundai & Chery': false,
     'Booran Cheltenham': false,
   });
 
-  const [searchTerm, setSearchTerm] = useState('');
+  const [localSearch, setLocalSearch] = useState('');
+  const searchTerm = controlledSearch !== undefined ? controlledSearch : localSearch;
+  const setSearchTerm = (val: string) => {
+    if (onSearchChange) onSearchChange(val);
+    else setLocalSearch(val);
+  };
   const [sortField, setSortField] = useState<keyof TechnicianRow>('techNo');
   const [sortAsc, setSortAsc] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);

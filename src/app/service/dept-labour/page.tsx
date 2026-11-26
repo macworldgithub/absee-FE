@@ -12,7 +12,14 @@ export default function DeptLabourPage() {
   const [selectedPeriod, setSelectedPeriod] = useState('');
   const [periods, setPeriods] = useState<string[]>(['Nov 2026', 'Oct 2026', 'Sep 2026']);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [hoveredRateCat, setHoveredRateCat] = useState<string | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
   useEffect(() => {
     fetch('http://localhost:3001/api/reports/periods')
@@ -26,9 +33,11 @@ export default function DeptLabourPage() {
   useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
-        const res = await fetch(`http://localhost:3001/api/reports/dept-labour?dealerId=${dealerId}${pq}`);
+        setLoading((prev) => (data ? prev : true));
+        const params = new URLSearchParams({ dealerId: String(dealerId) });
+        if (selectedPeriod) params.set('period', selectedPeriod);
+        if (debouncedSearch) params.set('search', debouncedSearch);
+        const res = await fetch(`http://localhost:3001/api/reports/dept-labour?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -38,7 +47,7 @@ export default function DeptLabourPage() {
       }
     }
     loadData();
-  }, [dealerId, selectedPeriod]);
+  }, [dealerId, selectedPeriod, debouncedSearch]);
 
   const kpis = data?.sidebarKPIs || {};
   const catTable = data?.categoryTable || [];
@@ -89,9 +98,7 @@ export default function DeptLabourPage() {
     });
   }, [data]);
 
-  const filteredDetailedTypes = detailedTypes.filter((row: any) =>
-    searchTerm ? row.saleType.toLowerCase().includes(searchTerm.toLowerCase()) || row.category.toLowerCase().includes(searchTerm.toLowerCase()) : true
-  );
+  const filteredDetailedTypes = detailedTypes;
 
   const handleExport = (type: 'csv' | 'xls') => {
     if (!data) return;
@@ -163,16 +170,16 @@ export default function DeptLabourPage() {
         </div>
       </div>
 
-      {loading && (
+      {loading && !data && (
         <div style={{ padding: '80px', textAlign: 'center', color: '#2c5e9e', fontSize: '15px' }}>
           ⏳ Loading Dept Labour Performance Data for {dealerName}...
         </div>
       )}
 
-      {data && !loading && (
+      {data && (
         <>
           {/* Top 3 Visualizations Row matching screenshot */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr 1fr', gap: '20px', marginBottom: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr 1fr', gap: '20px', marginBottom: '24px', alignItems: 'stretch' }}>
             
             {/* Chart 1: Sales Mix % 3D Pie Chart */}
             <div className="report-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
@@ -184,75 +191,261 @@ export default function DeptLabourPage() {
               />
             </div>
 
-            {/* Chart 2: Eff Lab Rate $ vs Sell Lab Rate $ Column Chart */}
-            <div className="report-card" style={{ textAlign: 'center', padding: '16px' }}>
-              {/* Legend matching screenshot */}
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', marginBottom: '10px', fontSize: '11px', fontWeight: 600 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <span style={{ width: '12px', height: '12px', background: '#3366cc', borderRadius: '2px' }} /> Eff Lab Rate $
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <span style={{ width: '12px', height: '12px', background: '#dc3912', borderRadius: '2px' }} /> Lab Rcvy Rate $
-                </span>
-              </div>
+            {/* Chart 2: Eff Lab Rate $ vs Lab Rcvy Rate $ Column Chart */}
+            <div className="report-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
+              <h3
+                style={{
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  color: '#1a365d',
+                  marginBottom: '6px',
+                  textAlign: 'center',
+                  letterSpacing: '0.2px',
+                }}
+              >
+                Labour Rates Comparison
+              </h3>
 
-              {/* SVG Clustered Column Chart */}
-              <div style={{ width: '100%', height: '230px' }}>
-                {(() => {
-                  const rates = (data?.ratesComparison || []).length > 0
-                    ? data.ratesComparison
-                    : [
-                        { category: 'Customer', effRate: 170.37, sellRate: 170.68 },
-                        { category: 'Internal', effRate: 124.26, sellRate: 125.00 },
-                        { category: 'Warranty', effRate: 165.56, sellRate: 146.32 },
-                        { category: 'Total', effRate: 170.58, sellRate: 151.95 },
-                      ];
-                  const maxVal = Math.max(180, ...rates.map((r: any) => Math.max(r.effRate || 0, r.sellRate || 0)));
-                  const minVal = Math.min(100, ...rates.map((r: any) => Math.min(r.effRate || 100, r.sellRate || 100)));
-                  const yMin = Math.floor(minVal / 20) * 20;
-                  const yMax = Math.ceil(maxVal / 20) * 20;
-                  const ticks = Array.from({ length: 6 }, (_, i) => Math.round(yMin + ((yMax - yMin) * i) / 5));
-                  const xPositions = [90, 175, 260, 340];
-                  return (
-                    <svg width="100%" height="100%" viewBox="0 0 380 210" style={{ overflow: 'visible' }}>
-                      {ticks.map((v) => {
-                        const y = 20 + 150 - ((v - yMin) / Math.max(1, yMax - yMin)) * 150;
-                        return (
-                          <g key={v}>
-                            <line x1="45" y1={y} x2="370" y2={y} stroke="#edf2f7" strokeWidth="1" />
-                            <text x="38" y={y + 3} textAnchor="end" fontSize="9.5" fill="#718096" fontWeight="500">
-                              ${v}
-                            </text>
-                          </g>
-                        );
-                      })}
+              {(() => {
+                const rates = (data?.ratesComparison || []).length > 0
+                  ? data.ratesComparison
+                  : [
+                      { category: 'Customer', effRate: 170.37, sellRate: 170.68 },
+                      { category: 'Internal', effRate: 124.26, sellRate: 125.00 },
+                      { category: 'Warranty', effRate: 165.56, sellRate: 146.32 },
+                      { category: 'Total', effRate: 170.58, sellRate: 151.95 },
+                    ];
+                const rateItems = rates.slice(0, 4);
+                const rawMax = Math.max(180, ...rateItems.map((r: any) => Math.max(r.effRate || 0, r.sellRate || 0)));
+                const rawMin = Math.min(100, ...rateItems.map((r: any) => Math.min(r.effRate || 100, r.sellRate || 100)));
+                const yMin = Math.floor(rawMin / 20) * 20;
+                let yMax = Math.ceil(rawMax / 20) * 20;
+                if (yMax - rawMax < 15) yMax += 20;
+                const ticks = Array.from({ length: 6 }, (_, i) => Math.round(yMin + ((yMax - yMin) * i) / 5));
 
-                      {rates.slice(0, 4).map((item: any, idx: number) => {
-                        const x = xPositions[idx] || 90 + idx * 80;
-                        const eff = item.effRate || 0;
-                        const sell = item.sellRate || 0;
-                        const effH = Math.max(3, ((eff - yMin) / Math.max(1, yMax - yMin)) * 150);
-                        const sellH = Math.max(3, ((sell - yMin) / Math.max(1, yMax - yMin)) * 150);
-                        const effY = 20 + 150 - effH;
-                        const sellY = 20 + 150 - sellH;
-                        return (
-                          <g key={item.category}>
-                            <rect x={x - 17} y={effY} width="15" height={effH} fill="#3366cc" rx="1">
-                              <title>{item.category} Eff Lab Rate: ${eff.toFixed(2)}</title>
-                            </rect>
-                            <rect x={x} y={sellY} width="15" height={sellH} fill="#dc3912" rx="1">
-                              <title>{item.category} Lab Rcvy Rate: ${sell.toFixed(2)}</title>
-                            </rect>
-                            <text x={x} y="188" textAnchor="middle" fontSize="10" fill="#4a5568" fontWeight="600">
-                              {item.category}
-                            </text>
-                          </g>
-                        );
-                      })}
-                    </svg>
-                  );
-                })()}
-              </div>
+                const left = 54;
+                const right = 506;
+                const top = 34;
+                const bottom = 234;
+                const plotH = bottom - top;
+                const plotW = right - left;
+                const barW = 30;
+                const barGap = 8;
+
+                return (
+                  <div style={{ width: '100%', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                    {/* Full-width 280px SVG Canvas matching PieChart3D canvas height */}
+                    <div style={{ position: 'relative', width: '100%', height: '280px', flexShrink: 0 }}>
+                      <svg viewBox="0 0 520 280" style={{ width: '100%', height: '100%', display: 'block' }}>
+                        {ticks.map((v, i) => {
+                          const y = bottom - ((v - yMin) / Math.max(1, yMax - yMin)) * plotH;
+                          return (
+                            <g key={v}>
+                              <line
+                                x1={left}
+                                y1={y}
+                                x2={right}
+                                y2={y}
+                                stroke={i === 0 ? '#cbd5e1' : '#edf2f7'}
+                                strokeWidth={i === 0 ? '1.2' : '1'}
+                              />
+                              <text x={left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#64748b" fontWeight="500">
+                                ${v}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                        {rateItems.map((item: any, idx: number) => {
+                          const cx = left + ((idx + 0.5) * plotW) / Math.max(1, rateItems.length);
+                          const eff = item.effRate || 0;
+                          const sell = item.sellRate || 0;
+                          const effH = Math.max(4, ((eff - yMin) / Math.max(1, yMax - yMin)) * plotH);
+                          const sellH = Math.max(4, ((sell - yMin) / Math.max(1, yMax - yMin)) * plotH);
+                          const effY = bottom - effH;
+                          const sellY = bottom - sellH;
+                          const effX = cx - barW - barGap / 2;
+                          const sellX = cx + barGap / 2;
+                          const isHovered = hoveredRateCat === item.category;
+
+                          return (
+                            <g
+                              key={item.category}
+                              style={{ cursor: 'pointer' }}
+                              onMouseEnter={() => setHoveredRateCat(item.category)}
+                              onMouseLeave={() => setHoveredRateCat(null)}
+                            >
+                              {isHovered && (
+                                <rect
+                                  x={cx - 46}
+                                  y={top - 6}
+                                  width={92}
+                                  height={plotH + 6}
+                                  fill="#eff6ff"
+                                  rx="6"
+                                />
+                              )}
+                              <rect
+                                x={effX}
+                                y={effY}
+                                width={barW}
+                                height={effH}
+                                fill={isHovered ? '#2554b8' : '#3366cc'}
+                                rx="3"
+                              >
+                                <title>{item.category} Eff Lab Rate: ${eff.toFixed(2)}</title>
+                              </rect>
+                              <text
+                                x={effX + barW / 2}
+                                y={effY - 5}
+                                textAnchor="middle"
+                                fontSize="10.5"
+                                fontWeight="700"
+                                fill="#1e40af"
+                              >
+                                ${eff.toFixed(0)}
+                              </text>
+
+                              <rect
+                                x={sellX}
+                                y={sellY}
+                                width={barW}
+                                height={sellH}
+                                fill={isHovered ? '#b92b0c' : '#dc3912'}
+                                rx="3"
+                              >
+                                <title>{item.category} Lab Rcvy Rate: ${sell.toFixed(2)}</title>
+                              </rect>
+                              <text
+                                x={sellX + barW / 2}
+                                y={sellY - 5}
+                                textAnchor="middle"
+                                fontSize="10.5"
+                                fontWeight="700"
+                                fill="#b91c1c"
+                              >
+                                ${sell.toFixed(0)}
+                              </text>
+
+                              <text x={cx} y={bottom + 22} textAnchor="middle" fontSize="12" fill="#334155" fontWeight="600">
+                                {item.category}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+
+                    {/* Legend strip matching PieChart3D box model */}
+                    <div
+                      style={{
+                        position: 'relative',
+                        zIndex: 20,
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        width: '98%',
+                        margin: '4px auto 0 auto',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        color: '#2d3748',
+                        padding: '8px 10px',
+                        backgroundColor: '#ffffff',
+                        borderRadius: '4px',
+                        borderTop: '1px solid #e2e8f0',
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 8px',
+                            borderRadius: '4px',
+                            border: '1.5px solid transparent',
+                          }}
+                        >
+                          <span style={{ width: '9px', height: '9px', backgroundColor: '#3366cc', borderRadius: '50%', display: 'inline-block' }} />
+                          <span style={{ fontWeight: 600, color: '#334155' }}>Eff Lab Rate $</span>
+                        </span>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 8px',
+                            borderRadius: '4px',
+                            border: '1.5px solid transparent',
+                          }}
+                        >
+                          <span style={{ width: '9px', height: '9px', backgroundColor: '#dc3912', borderRadius: '50%', display: 'inline-block' }} />
+                          <span style={{ fontWeight: 600, color: '#334155' }}>Lab Rcvy Rate $</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Breakdown summary box matching PieChart3D */}
+                    <div
+                      style={{
+                        marginTop: '8px',
+                        padding: '8px 12px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '6px',
+                        fontSize: '11px',
+                        color: '#475569',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                      }}
+                    >
+                      <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                        <span style={{ fontSize: '10px', textTransform: 'uppercase', fontWeight: 800, color: '#64748b', letterSpacing: '0.4px' }}>
+                          Rates Comparison ({rateItems.length})
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', width: '100%' }}>
+                        {rateItems.map((item: any) => {
+                          const isHovered = hoveredRateCat === item.category;
+                          return (
+                            <div
+                              key={item.category}
+                              onMouseEnter={() => setHoveredRateCat(item.category)}
+                              onMouseLeave={() => setHoveredRateCat(null)}
+                              style={{
+                                cursor: 'pointer',
+                                padding: '4px 8px',
+                                borderRadius: '4px',
+                                backgroundColor: '#ffffff',
+                                border: isHovered ? '1.5px solid #3366cc' : '1px solid #e2e8f0',
+                                boxShadow: isHovered ? '0 2px 6px rgba(51, 102, 204, 0.2)' : '0 1px 2px rgba(0,0,0,0.04)',
+                                fontSize: '11px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                transition: 'all 0.15s ease',
+                              }}
+                            >
+                              <strong style={{ color: isHovered ? '#0f172a' : '#334155', fontWeight: 700 }}>
+                                {item.category}:
+                              </strong>
+                              <span style={{ color: '#1e40af', fontWeight: 600 }}>
+                                Eff ${(item.effRate || 0).toFixed(2)}
+                              </span>
+                              <span style={{ color: '#cbd5e1' }}>|</span>
+                              <span style={{ color: '#b91c1c', fontWeight: 600 }}>
+                                Rcvy ${(item.sellRate || 0).toFixed(2)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Chart 3: Lost Lab Gross 3D Pie Chart */}

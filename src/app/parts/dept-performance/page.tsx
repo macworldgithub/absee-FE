@@ -16,15 +16,26 @@ export default function PartsDeptPerformancePage() {
   const [selectedMake, setSelectedMake] = useState('All');
   const [includeToday, setIncludeToday] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [hoveredChartPoint, setHoveredChartPoint] = useState<any>(null);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-dept-performance?dealerId=${dealerId}`);
+        const params = new URLSearchParams({ dealerId: String(dealerId) });
+        if (selectedCat !== 'All') params.set('saleCat', selectedCat);
+        if (selectedSaleType !== 'All') params.set('saleType', selectedSaleType);
+        if (selectedMake !== 'All') params.set('make', selectedMake);
+        if (!includeToday) params.set('includeToday', 'false');
+        if (debouncedSearch) params.set('search', debouncedSearch);
+        const res = await fetch(`http://localhost:3001/api/reports/parts-dept-performance?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -34,7 +45,7 @@ export default function PartsDeptPerformancePage() {
       }
     }
     loadData();
-  }, [dealerId]);
+  }, [dealerId, selectedCat, selectedSaleType, selectedMake, includeToday, debouncedSearch]);
 
   const invoices = data?.invoices || [];
   const filteredInvoices = useMemo(() => {

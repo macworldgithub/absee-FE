@@ -9,14 +9,21 @@ export default function PartsPendingInvoicesPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-pending?dealerId=${dealerId}`);
+        const params = new URLSearchParams({ dealerId: String(dealerId) });
+        if (debouncedSearch) params.set('search', debouncedSearch);
+        const res = await fetch(`http://localhost:3001/api/reports/parts-pending?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -26,7 +33,7 @@ export default function PartsPendingInvoicesPage() {
       }
     }
     loadData();
-  }, [dealerId]);
+  }, [dealerId, debouncedSearch]);
 
   const pendingInvoices = data?.pendingInvoices || [];
   const filtered = useMemo(() => {

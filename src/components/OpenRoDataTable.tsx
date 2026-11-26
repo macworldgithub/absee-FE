@@ -45,32 +45,87 @@ export interface OpenRoItem {
   expected_close_date_raw?: string;
 }
 
-interface OpenRoDataTableProps {
-  data: OpenRoItem[];
+export interface OpenRoTableFilters {
+  dealer: string;
+  department: string;
+  category: string;
+  ageCat: string;
+  advisor: string;
+  partBo: string;
+  make: string;
+  search: string;
 }
 
-export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
+interface OpenRoDataTableProps {
+  data: OpenRoItem[];
+  filterOptions?: {
+    makes?: string[];
+    departments?: string[];
+    categories?: string[];
+    ageCats?: string[];
+    advisors?: string[];
+    dealers?: string[];
+  };
+  filters?: OpenRoTableFilters;
+  onFiltersChange?: (next: OpenRoTableFilters) => void;
+}
+
+export default function OpenRoDataTable({ data, filterOptions, filters: controlledFilters, onFiltersChange }: OpenRoDataTableProps) {
   const [items, setItems] = useState<OpenRoItem[]>(data);
 
   // Sync if prop changes
   React.useEffect(() => {
     setItems(data);
+    setCurrentPage(1);
   }, [data]);
 
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [showExtendedCols, setShowExtendedCols] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [localSearch, setLocalSearch] = useState('');
   const [pageSize, setPageSize] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
-  // Column Filters
-  const [filterDealer, setFilterDealer] = useState('');
-  const [filterDept, setFilterDept] = useState('');
-  const [filterCategory, setFilterCategory] = useState('');
-  const [filterAgeCat, setFilterAgeCat] = useState('');
-  const [filterAdvisor, setFilterAdvisor] = useState('');
-  const [filterPartBo, setFilterPartBo] = useState('');
-  const [filterMake, setFilterMake] = useState('');
+  // Column Filters (fallback local state if uncontrolled)
+  const [localDealer, setLocalDealer] = useState('');
+  const [localDept, setLocalDept] = useState('');
+  const [localCategory, setLocalCategory] = useState('');
+  const [localAgeCat, setLocalAgeCat] = useState('');
+  const [localAdvisor, setLocalAdvisor] = useState('');
+  const [localPartBo, setLocalPartBo] = useState('');
+  const [localMake, setLocalMake] = useState('');
+
+  const searchTerm = controlledFilters ? controlledFilters.search : localSearch;
+  const filterDealer = controlledFilters ? controlledFilters.dealer : localDealer;
+  const filterDept = controlledFilters ? controlledFilters.department : localDept;
+  const filterCategory = controlledFilters ? controlledFilters.category : localCategory;
+  const filterAgeCat = controlledFilters ? controlledFilters.ageCat : localAgeCat;
+  const filterAdvisor = controlledFilters ? controlledFilters.advisor : localAdvisor;
+  const filterPartBo = controlledFilters ? controlledFilters.partBo : localPartBo;
+  const filterMake = controlledFilters ? controlledFilters.make : localMake;
+
+  const updateFilter = (key: keyof OpenRoTableFilters, value: string) => {
+    if (controlledFilters && onFiltersChange) {
+      onFiltersChange({ ...controlledFilters, [key]: value });
+    } else {
+      if (key === 'search') setLocalSearch(value);
+      if (key === 'dealer') setLocalDealer(value);
+      if (key === 'department') setLocalDept(value);
+      if (key === 'category') setLocalCategory(value);
+      if (key === 'ageCat') setLocalAgeCat(value);
+      if (key === 'advisor') setLocalAdvisor(value);
+      if (key === 'partBo') setLocalPartBo(value);
+      if (key === 'make') setLocalMake(value);
+    }
+    setCurrentPage(1);
+  };
+  const setSearchTerm = (v: string) => updateFilter('search', v);
+  const setFilterDealer = (v: string) => updateFilter('dealer', v);
+  const setFilterDept = (v: string) => updateFilter('department', v);
+  const setFilterCategory = (v: string) => updateFilter('category', v);
+  const setFilterAgeCat = (v: string) => updateFilter('ageCat', v);
+  const setFilterAdvisor = (v: string) => updateFilter('advisor', v);
+  const setFilterPartBo = (v: string) => updateFilter('partBo', v);
+  const setFilterMake = (v: string) => updateFilter('make', v);
 
   // Editing state for expanded rows
   const [editingState, setEditingState] = useState<Record<string, {
@@ -82,13 +137,13 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Unique lists for column filters
-  const uniqueDealers = useMemo(() => Array.from(new Set(items.map((i) => i.dealer).filter(Boolean))), [items]);
-  const uniqueDepts = useMemo(() => Array.from(new Set(items.map((i) => i.department).filter(Boolean))), [items]);
-  const uniqueCategories = useMemo(() => Array.from(new Set(items.map((i) => i.category).filter(Boolean))), [items]);
-  const uniqueAgeCats = useMemo(() => Array.from(new Set(items.map((i) => i.age_cat).filter(Boolean))), [items]);
-  const uniqueAdvisors = useMemo(() => Array.from(new Set(items.map((i) => i.advisor).filter(Boolean))), [items]);
-  const uniqueMakes = useMemo(() => Array.from(new Set(items.map((i) => i.make).filter(Boolean))), [items]);
+  // Unique lists for column filters (prefer backend unfiltered filterOptions)
+  const uniqueDealers = useMemo(() => filterOptions?.dealers?.length ? filterOptions.dealers : Array.from(new Set(items.map((i) => i.dealer).filter(Boolean))), [filterOptions, items]);
+  const uniqueDepts = useMemo(() => filterOptions?.departments?.length ? filterOptions.departments : Array.from(new Set(items.map((i) => i.department).filter(Boolean))), [filterOptions, items]);
+  const uniqueCategories = useMemo(() => filterOptions?.categories?.length ? filterOptions.categories : Array.from(new Set(items.map((i) => i.category).filter(Boolean))), [filterOptions, items]);
+  const uniqueAgeCats = useMemo(() => filterOptions?.ageCats?.length ? filterOptions.ageCats : Array.from(new Set(items.map((i) => i.age_cat).filter(Boolean))), [filterOptions, items]);
+  const uniqueAdvisors = useMemo(() => filterOptions?.advisors?.length ? filterOptions.advisors : Array.from(new Set(items.map((i) => i.advisor).filter(Boolean))), [filterOptions, items]);
+  const uniqueMakes = useMemo(() => filterOptions?.makes?.length ? filterOptions.makes : Array.from(new Set(items.map((i) => i.make).filter(Boolean))), [filterOptions, items]);
 
   const toggleRow = (roNo: string, item: OpenRoItem) => {
     setExpandedRows((prev) => {
@@ -157,14 +212,18 @@ export default function OpenRoDataTable({ data }: OpenRoDataTableProps) {
   };
 
   const removeFilters = () => {
-    setSearchTerm('');
-    setFilterDealer('');
-    setFilterDept('');
-    setFilterCategory('');
-    setFilterAgeCat('');
-    setFilterAdvisor('');
-    setFilterPartBo('');
-    setFilterMake('');
+    if (onFiltersChange) {
+      onFiltersChange({ dealer: '', department: '', category: '', ageCat: '', advisor: '', partBo: '', make: '', search: '' });
+    } else {
+      setLocalSearch('');
+      setLocalDealer('');
+      setLocalDept('');
+      setLocalCategory('');
+      setLocalAgeCat('');
+      setLocalAdvisor('');
+      setLocalPartBo('');
+      setLocalMake('');
+    }
     setCurrentPage(1);
   };
 

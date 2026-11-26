@@ -11,15 +11,23 @@ export default function PartsCustomerSalesPage() {
   const [selectedMonth, setSelectedMonth] = useState('Oct-26');
   const [selectedMake, setSelectedMake] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [modalCustomer, setModalCustomer] = useState<any>(null);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  useEffect(() => {
     async function loadData() {
       try {
-        setLoading(true);
-        const res = await fetch(`http://localhost:3001/api/reports/parts-customer-sales?dealerId=${dealerId}`);
+        const params = new URLSearchParams({ dealerId: String(dealerId), month: selectedMonth });
+        if (selectedMake !== 'All') params.set('make', selectedMake);
+        if (debouncedSearch) params.set('search', debouncedSearch);
+        const res = await fetch(`http://localhost:3001/api/reports/parts-customer-sales?${params.toString()}`);
         const json = await res.json();
         setData(json);
       } catch (err) {
@@ -29,7 +37,7 @@ export default function PartsCustomerSalesPage() {
       }
     }
     loadData();
-  }, [dealerId]);
+  }, [dealerId, selectedMonth, selectedMake, debouncedSearch]);
 
   const customers = data?.customers || [];
   const filteredCustomers = useMemo(() => {

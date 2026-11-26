@@ -20,11 +20,17 @@ export default function AdvisorReportsPage() {
   const [activeTab, setActiveTab] = useState('Daily Gross Tracker');
   const [advSubTab, setAdvSubTab] = useState<'overview' | 'dtl_a' | 'dtl_b' | 'csi'>('overview');
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [showTargetForm, setShowTargetForm] = useState(false);
   const [targetGpInput, setTargetGpInput] = useState('');
   const [targetLabInput, setTargetLabInput] = useState('');
   const [savingTarget, setSavingTarget] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
   useEffect(() => {
     fetch('http://localhost:3001/api/reports/periods')
@@ -37,9 +43,17 @@ export default function AdvisorReportsPage() {
 
   const loadData = async () => {
     try {
-      setLoading(true);
-      const pq = selectedPeriod ? `&period=${encodeURIComponent(selectedPeriod)}` : '';
-      const res = await fetch(`http://localhost:3001/api/reports/advisor-reports?dealerId=${dealerId}${pq}`);
+      const params = new URLSearchParams({ dealerId: String(dealerId) });
+      if (selectedPeriod) params.set('period', selectedPeriod);
+      if (dateFrom) params.set('dateFrom', dateFrom);
+      if (dateTo) params.set('dateTo', dateTo);
+      if (selectedDept !== 'All') params.set('department', selectedDept);
+      if (selectedSaleCat !== 'All') params.set('saleCat', selectedSaleCat);
+      if (selectedMake !== 'All') params.set('make', selectedMake);
+      if (!includeToday) params.set('includeToday', 'false');
+      if (debouncedSearch) params.set('search', debouncedSearch);
+
+      const res = await fetch(`http://localhost:3001/api/reports/advisor-reports?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
       const json = await res.json();
       setData(json);
@@ -55,8 +69,11 @@ export default function AdvisorReportsPage() {
   useEffect(() => {
     setDateFrom('');
     setDateTo('');
-    loadData();
   }, [dealerId, selectedPeriod]);
+
+  useEffect(() => {
+    loadData();
+  }, [dealerId, selectedPeriod, dateFrom, dateTo, selectedDept, selectedSaleCat, selectedMake, includeToday, debouncedSearch]);
 
   const toIsoDate = (raw?: string): string => {
     if (!raw) return '';
@@ -140,39 +157,25 @@ export default function AdvisorReportsPage() {
   });
 
   const allInvoiceRows: any[] = data?.invoiceData?.rows || [];
-  const deptOptions = Array.from(new Set(allInvoiceRows.map((r) => r[11]).filter(Boolean))).sort();
-  const makeOptions = Array.from(new Set(allInvoiceRows.map((r) => r[8]).filter((v) => v && v !== 'ALL'))).sort();
+  const deptOptions: string[] = data?.filterOptions?.departments || Array.from(new Set(allInvoiceRows.map((r) => r[11]).filter(Boolean))).sort();
+  const makeOptions: string[] = data?.filterOptions?.makes || Array.from(new Set(allInvoiceRows.map((r) => r[8]).filter((v) => v && v !== 'ALL'))).sort();
 
-  const filteredInvoiceRows = allInvoiceRows.filter((r: any) => {
-    if (selectedDept !== 'All' && r[11] !== selectedDept) return false;
-    if (selectedSaleCat !== 'All' && r[9] !== selectedSaleCat) return false;
-    if (selectedMake !== 'All' && r[8] !== selectedMake) return false;
-    if (dateFrom || dateTo) {
-      const iso = toIsoDate(r[3]);
-      if (iso) {
-        if (dateFrom && iso < dateFrom) return false;
-        if (dateTo && iso > dateTo) return false;
-      }
-    }
-    return true;
-  });
+  const filteredInvoiceRows = allInvoiceRows;
 
-  const baseDaysTraded = Math.max(1, Number(summary.daysTraded || 1));
-  const totalWorkDays = Math.max(baseDaysTraded, Number(summary.totalWorkDays || 21));
-  const effDaysTraded = includeToday ? baseDaysTraded : Math.max(1, baseDaysTraded - 1);
-  const effRemDays = Math.max(1, totalWorkDays - effDaysTraded);
-  const effDaysPct = Number(((effDaysTraded / totalWorkDays) * 100).toFixed(1));
+  const effDaysTraded = Math.max(1, Number(summary.daysTraded || 1));
+  const totalWorkDays = Math.max(effDaysTraded, Number(summary.totalWorkDays || 21));
+  const effDaysPct = Number(summary.daysTradedPercentOfTarget ?? ((effDaysTraded / totalWorkDays) * 100).toFixed(1));
   const mtdGpVal = Number(summary.mtdGrossProfitTotal ?? 0);
   const tgtGpVal = Number(summary.targetGrossProfitTotal ?? 0);
-  const effAvgGp = Number((mtdGpVal / effDaysTraded).toFixed(2));
-  const effProjGp = Number((effAvgGp * totalWorkDays).toFixed(2));
-  const effReqDailyGp = tgtGpVal > 0 ? Number(((tgtGpVal - mtdGpVal) / effRemDays).toFixed(2)) : 0;
+  const effAvgGp = Number(summary.mtdDailyAverageGp ?? (mtdGpVal / effDaysTraded).toFixed(2));
+  const effProjGp = Number(summary.projectedEomGrossProfit ?? (effAvgGp * totalWorkDays).toFixed(2));
+  const effReqDailyGp = Number(summary.requiredDailyGpToTarget ?? (tgtGpVal > 0 ? ((tgtGpVal - mtdGpVal) / Math.max(1, totalWorkDays - effDaysTraded)).toFixed(2) : 0));
 
   const labMtdVal = Number(labourSummary.mtdLabourGpTotal ?? 0);
   const labTgtVal = Number(labourSummary.targetLabourGpTotal ?? 0);
-  const effLabAvg = Number((labMtdVal / effDaysTraded).toFixed(2));
-  const effLabProj = Number((effLabAvg * totalWorkDays).toFixed(2));
-  const effLabReq = labTgtVal > 0 ? Number(((labTgtVal - labMtdVal) / effRemDays).toFixed(2)) : 0;
+  const effLabAvg = Number(labourSummary.mtdDailyAverageLabourGp ?? (labMtdVal / effDaysTraded).toFixed(2));
+  const effLabProj = Number(labourSummary.projectedEomLabourGp ?? (effLabAvg * totalWorkDays).toFixed(2));
+  const effLabReq = Number(labourSummary.requiredDailyLabourGpToTarget ?? (labTgtVal > 0 ? ((labTgtVal - labMtdVal) / Math.max(1, totalWorkDays - effDaysTraded)).toFixed(2) : 0));
 
   // Data tables
   const deptCatCols = data?.deptSalesPerfCat?.cols || [];
@@ -485,13 +488,13 @@ export default function AdvisorReportsPage() {
         ))}
       </div>
 
-      {loading && (
+      {loading && !data && (
         <div style={{ padding: '60px', textAlign: 'center', color: '#2c5e9e', fontSize: '16px' }}>
           ⏳ Loading Advisor Reports...
         </div>
       )}
 
-      {data && !loading && (
+      {data && (
         <>
           {/* TAB 1: Daily Gross Tracker */}
           {activeTab === 'Daily Gross Tracker' && (
