@@ -29,14 +29,14 @@ function TrackerLineChart({
     const el = containerRef.current;
     if (!el) return;
     const measure = () => {
-      if (el.clientWidth > 0) setWidth(Math.max(340, Math.floor(el.clientWidth)));
+      if (el.clientWidth > 0) setWidth(Math.max(260, Math.floor(el.clientWidth)));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       for (const e of entries) {
         const w = Math.floor(e.contentRect.width);
-        if (w > 0) setWidth(Math.max(340, w));
+        if (w > 0) setWidth(Math.max(260, w));
       }
     });
     ro.observe(el);
@@ -72,7 +72,7 @@ function TrackerLineChart({
   const labelStride = Math.max(1, Math.ceil(pts.length / 7));
 
   return (
-    <div ref={containerRef} className="report-card" style={{ padding: '16px' }}>
+    <div ref={containerRef} className="report-card" style={{ padding: '16px', overflowX: 'auto' }}>
       <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#2c5e9e', marginBottom: '8px', textAlign: 'center' }}>
         {title}
       </h3>
@@ -839,11 +839,11 @@ export default function AdvisorReportsPage() {
               </div>
 
               {/* Two Column Layout: Left (Tables) & Right (Graph) */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', alignItems: 'start' }}>
+              <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', alignItems: 'start' }}>
                 {/* Left Column: Two side-by-side summary tables + Daily records table */}
                 <div>
                   {/* Two side-by-side totals tables */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
+                  <div className="responsive-grid-2-inner" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                     {/* Table 1: Totals */}
                     <table
                       style={{
@@ -1110,10 +1110,10 @@ export default function AdvisorReportsPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', alignItems: 'start' }}>
+              <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', alignItems: 'start' }}>
                 {/* Left Column: Side-by-side summary tables + 6-col daily table */}
                 <div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
+                  <div className="responsive-grid-2-inner" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', border: '1px solid #cbd5e0', backgroundColor: '#fff' }}>
                       <tbody>
                         <tr style={{ borderBottom: '1px solid #edf2f7' }}>

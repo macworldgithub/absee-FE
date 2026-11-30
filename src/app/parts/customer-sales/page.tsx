@@ -199,7 +199,7 @@ export default function PartsCustomerSalesPage() {
               placeholder="Search customer name or no..."
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-              style={{ padding: '5px 8px', fontSize: '11px', border: '1px solid #cbd5e1', borderRadius: '4px', width: '220px' }}
+              style={{ padding: '5px 8px', fontSize: '11px', border: '1px solid #cbd5e1', borderRadius: '4px', width: '220px', maxWidth: '100%' }}
             />
           </div>
         </div>
@@ -316,7 +316,7 @@ export default function PartsCustomerSalesPage() {
               <div><strong>Current Month Sales:</strong> <span style={{ color: '#16a34a', fontWeight: 700 }}>${modalCustomer.totalSales?.toLocaleString()}</span></div>
               <div style={{ marginTop: '8px', padding: '8px', backgroundColor: '#f8fafc', borderRadius: '4px' }}>
                 <div style={{ fontWeight: 700, marginBottom: '4px', fontSize: '11px', color: '#475569' }}>MAKE BREAKDOWN</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px', textAlign: 'center' }}>
+                <div className="responsive-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px', textAlign: 'center' }}>
                   <div>CY: ${modalCustomer.cy}</div>
                   <div>HY: ${modalCustomer.hy}</div>
                   <div>NG: ${modalCustomer.ng}</div>

@@ -265,7 +265,7 @@ export default function NonProdPage() {
           </div>
 
           {/* Two 3D Pie Charts side by side matching screenshot */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '26px' }}>
+          <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '26px' }}>
             <div className="report-card" style={{ padding: '20px' }}>
               <PieChart3D
                 title="Non Prod Hours"

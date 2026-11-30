@@ -337,7 +337,7 @@ export default function DealerSettingsPage() {
         ) : dealerForm ? (
           <form onSubmit={handleSaveDealer}>
             <div style={{ maxWidth: '720px' }}>
-              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 8px' }}>
+              <table className="settings-form-table" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 8px' }}>
                 <tbody>
                   <tr>
                     <td style={{ width: '230px', fontWeight: 700, color: '#1e293b', fontSize: '13px' }}>
@@ -781,8 +781,9 @@ export default function DealerSettingsPage() {
               borderRadius: '8px',
               width: '100%',
               maxWidth: '520px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
               boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
-              overflow: 'hidden',
             }}
           >
             <div
@@ -853,7 +854,7 @@ export default function DealerSettingsPage() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="responsive-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Role</label>
                   <select
@@ -887,7 +888,7 @@ export default function DealerSettingsPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+              <div className="responsive-modal-grid-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Status</label>
                   <select

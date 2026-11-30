@@ -180,7 +180,7 @@ export default function DeptLabourPage() {
       {data && (
         <>
           {/* Top 3 Visualizations Row matching screenshot */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr 1fr', gap: '20px', marginBottom: '24px', alignItems: 'stretch' }}>
+          <div className="responsive-grid-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr 1fr', gap: '20px', marginBottom: '24px', alignItems: 'stretch' }}>
             
             {/* Chart 1: Sales Mix % 3D Pie Chart */}
             <div className="report-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
@@ -462,7 +462,7 @@ export default function DeptLabourPage() {
           </div>
 
           {/* Tables and Sidebar KPI Grid matching screenshot */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 220px', gap: '20px', alignItems: 'start' }}>
+          <div className="responsive-grid-sidebar" style={{ display: 'grid', gridTemplateColumns: '1fr 220px', gap: '20px', alignItems: 'start' }}>
             <div>
               {/* Table 1: Category Table matching screenshot */}
               <div className="table-wrapper" style={{ marginBottom: '22px', boxShadow: '0 2px 5px rgba(0,0,0,0.06)' }}>

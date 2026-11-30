@@ -228,7 +228,7 @@ export default function WipTable({
             placeholder="Search technician, number, classification..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ width: '280px' }}
+            style={{ width: '280px', maxWidth: '100%' }}
           />
           {isGroup && (
             <>

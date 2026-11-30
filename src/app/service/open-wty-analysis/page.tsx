@@ -22,14 +22,14 @@ function WtyDeptGroupedBarChart({ rows }: { rows: WtyDeptRow[] }) {
     const el = containerRef.current;
     if (!el) return;
     const measure = () => {
-      if (el.clientWidth > 0) setWidth(Math.max(320, Math.floor(el.clientWidth)));
+      if (el.clientWidth > 0) setWidth(Math.max(260, Math.floor(el.clientWidth)));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       for (const e of entries) {
         const w = Math.floor(e.contentRect.width);
-        if (w > 0) setWidth(Math.max(320, w));
+        if (w > 0) setWidth(Math.max(260, w));
       }
     });
     ro.observe(el);
@@ -52,7 +52,7 @@ function WtyDeptGroupedBarChart({ rows }: { rows: WtyDeptRow[] }) {
   const barW = Math.max(14, Math.min(28, groupW * 0.26));
 
   return (
-    <div ref={containerRef} style={{ width: '100%' }}>
+    <div ref={containerRef} style={{ width: '100%', overflowX: 'auto' }}>
       <div style={{ display: 'flex', justifyContent: 'center', gap: '20px', marginBottom: '6px', fontSize: '12px', fontWeight: 600 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ width: '12px', height: '12px', background: '#3366cc', display: 'inline-block', borderRadius: '2px' }} />
@@ -408,7 +408,7 @@ export default function OpenWtyPage() {
       {data && (
         <>
           {/* Section 1: RO Totals by Claim Status and Ageing */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '28px' }}>
+          <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '28px' }}>
             <div>
               <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#1a365d', marginBottom: '8px' }}>
                 RO Totals by Claim Status and Ageing
@@ -467,7 +467,7 @@ export default function OpenWtyPage() {
           </div>
 
           {/* Section 2: Wty Cost by Claim Status and Ageing */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '28px' }}>
+          <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '28px' }}>
             <div>
               <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#1a365d', marginBottom: '8px' }}>
                 Wty Cost by Claim Status and Ageing
@@ -518,7 +518,7 @@ export default function OpenWtyPage() {
 
           {/* Section 3: RO Totals by Wty Dept Flag matching ABSee */}
           {(wtyDeptFlag.rows || []).length > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '20px' }}>
+            <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'center', marginBottom: '20px' }}>
               <div>
                 <h3 style={{ fontSize: '13px', fontWeight: 700, color: '#1a365d', marginBottom: '8px' }}>
                   RO Totals by Wty Dept Flag

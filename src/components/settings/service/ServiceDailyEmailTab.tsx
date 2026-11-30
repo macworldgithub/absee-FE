@@ -40,7 +40,7 @@ export default function ServiceDailyEmailTab({
     <div className="settings-card" style={{ maxWidth: '720px' }}>
       <h2 className="settings-section-title">Daily Summary Email Setup - Service</h2>
       <form onSubmit={handleSave}>
-        <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 10px' }}>
+        <table className="settings-form-table" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 10px' }}>
           <tbody>
             {SERVICE_EMAIL_ROWS.map((row) => (
               <tr key={row.key}>
@@ -48,11 +48,11 @@ export default function ServiceDailyEmailTab({
                   {row.label}
                 </td>
                 <td>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <input
                       type="text"
                       className="settings-input"
-                      style={{ flex: 1 }}
+                      style={{ flex: '1 1 200px', minWidth: 0 }}
                       placeholder="recipient@dealership.com.au (comma-separated)"
                       value={emails[row.key] || ''}
                       onChange={(e) =>

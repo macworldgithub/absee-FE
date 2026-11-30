@@ -426,7 +426,7 @@ export default function TechnicianPerformancePage() {
 
           {/* Quick Search and Highlight bar */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-            <div style={{ position: 'relative', width: '320px' }}>
+            <div className="responsive-search-box" style={{ position: 'relative' }}>
               <input
                 type="text"
                 placeholder={`🔍 Search ${rawRows.length} technicians...`}

@@ -11,16 +11,22 @@ export default function Navbar() {
   const { dealerId, setDealerId, dealers } = useDealer();
   const { user, logout, isAuthenticated } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<'service' | 'parts' | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setSettingsOpen(false);
+    setOpenDropdown(null);
   }, [pathname]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setSettingsOpen(false);
+      }
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -69,43 +75,50 @@ export default function Navbar() {
           ))}
         </select>
 
-        <nav className="header-nav">
+        <nav className="header-nav" ref={navRef}>
           <Link href="/" className={`nav-link ${pathname === '/' ? 'active' : ''}`}>
             Home
           </Link>
 
           {/* Service Dropdown */}
-          <div className="nav-item-dropdown">
-            <span className={`nav-link ${pathname.startsWith('/service') ? 'active' : ''}`}>
+          <div className={`nav-item-dropdown ${openDropdown === 'service' ? 'open' : ''}`}>
+            <button
+              type="button"
+              className={`nav-link ${pathname.startsWith('/service') ? 'active' : ''}`}
+              aria-expanded={openDropdown === 'service'}
+              onClick={() => setOpenDropdown((prev) => (prev === 'service' ? null : 'service'))}
+            >
               Service <span style={{ fontSize: '10px', marginLeft: '4px' }}>▼</span>
-            </span>
-            <div className="dropdown-menu">
-              <Link href="/service/technician-performance" className="dropdown-item">
+            </button>
+            <div className={`dropdown-menu ${openDropdown === 'service' ? 'open' : ''}`}>
+              <Link href="/service/technician-performance" className="dropdown-item" onClick={() => setOpenDropdown(null)}>
                 Technician Performance
               </Link>
-              <Link href="/service/non-prod-analysis" className="dropdown-item">
+              <Link href="/service/non-prod-analysis" className="dropdown-item" onClick={() => setOpenDropdown(null)}>
                 Non-Prod Analysis
               </Link>
-              <Link href="/service/dept-labour" className="dropdown-item">
+              <Link href="/service/dept-labour" className="dropdown-item" onClick={() => setOpenDropdown(null)}>
                 Dept Labour Performance
               </Link>
               <Link
                 href="/service/tech-wip"
                 className="dropdown-item"
                 style={{ background: pathname === '/service/tech-wip' ? '#1e75b7' : '' }}
+                onClick={() => setOpenDropdown(null)}
               >
                 Tech WIP Hours
               </Link>
-              <Link href="/service/open-ro" className="dropdown-item">
+              <Link href="/service/open-ro" className="dropdown-item" onClick={() => setOpenDropdown(null)}>
                 Open RO Report
               </Link>
-              <Link href="/service/open-wty-analysis" className="dropdown-item">
+              <Link href="/service/open-wty-analysis" className="dropdown-item" onClick={() => setOpenDropdown(null)}>
                 Open Wty Analysis
               </Link>
               <Link
                 href="/service/advisor-reports"
                 className="dropdown-item"
                 style={{ background: pathname === '/service/advisor-reports' ? '#1e75b7' : '' }}
+                onClick={() => setOpenDropdown(null)}
               >
                 Advisor Performance
               </Link>
@@ -113,15 +126,21 @@ export default function Navbar() {
           </div>
 
           {/* Parts Dropdown */}
-          <div className="nav-item-dropdown">
-            <span className={`nav-link ${pathname.startsWith('/parts') ? 'active' : ''}`}>
+          <div className={`nav-item-dropdown ${openDropdown === 'parts' ? 'open' : ''}`}>
+            <button
+              type="button"
+              className={`nav-link ${pathname.startsWith('/parts') ? 'active' : ''}`}
+              aria-expanded={openDropdown === 'parts'}
+              onClick={() => setOpenDropdown((prev) => (prev === 'parts' ? null : 'parts'))}
+            >
               Parts <span style={{ fontSize: '10px', marginLeft: '4px' }}>▼</span>
-            </span>
-            <div className="dropdown-menu">
+            </button>
+            <div className={`dropdown-menu ${openDropdown === 'parts' ? 'open' : ''}`}>
               <Link
                 href="/parts/dept-performance"
                 className="dropdown-item"
                 style={{ background: pathname === '/parts/dept-performance' ? '#1e75b7' : '' }}
+                onClick={() => setOpenDropdown(null)}
               >
                 Department Performance
               </Link>
@@ -129,6 +148,7 @@ export default function Navbar() {
                 href="/parts/franchise-performance"
                 className="dropdown-item"
                 style={{ background: pathname === '/parts/franchise-performance' ? '#1e75b7' : '' }}
+                onClick={() => setOpenDropdown(null)}
               >
                 Franchise Performance
               </Link>
@@ -136,6 +156,7 @@ export default function Navbar() {
                 href="/parts/pending-invs"
                 className="dropdown-item"
                 style={{ background: pathname === '/parts/pending-invs' ? '#1e75b7' : '' }}
+                onClick={() => setOpenDropdown(null)}
               >
                 Pending Invoices
               </Link>
@@ -143,6 +164,7 @@ export default function Navbar() {
                 href="/parts/customer-sales"
                 className="dropdown-item"
                 style={{ background: pathname === '/parts/customer-sales' ? '#1e75b7' : '' }}
+                onClick={() => setOpenDropdown(null)}
               >
                 Customer Sales Analysis
               </Link>
@@ -150,6 +172,7 @@ export default function Navbar() {
                 href="/parts/inventory-analysis"
                 className="dropdown-item"
                 style={{ background: pathname === '/parts/inventory-analysis' ? '#1e75b7' : '' }}
+                onClick={() => setOpenDropdown(null)}
               >
                 Inventory Analysis
               </Link>

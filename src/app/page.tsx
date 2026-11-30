@@ -60,7 +60,7 @@ export default function HomePage() {
   return (
     <div className="page-container">
       {/* Hero Welcome Header */}
-      <div className="report-card" style={{ background: 'linear-gradient(135deg, #1e3f6f 0%, #2c5e9e 100%)', color: '#ffffff', padding: '32px' }}>
+      <div className="report-card hero-card-responsive" style={{ background: 'linear-gradient(135deg, #1e3f6f 0%, #2c5e9e 100%)', color: '#ffffff' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px' }}>
           <div>
             <span style={{ background: 'rgba(255,255,255,0.15)', padding: '4px 10px', borderRadius: '4px', fontSize: '12px', fontWeight: 600, letterSpacing: '0.5px' }}>
@@ -82,7 +82,7 @@ export default function HomePage() {
           Service Performance Reports
         </h2>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '20px' }}>
           {reports.map((r) => (
             <Link key={r.title} href={r.href}>
               <div

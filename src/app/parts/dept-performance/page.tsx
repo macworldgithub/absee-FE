@@ -285,7 +285,7 @@ export default function PartsDeptPerformancePage() {
 
       {/* Tab 1: Dept Daily GP Tracker */}
       {activeTab === 'dailyTracker' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1fr', gap: '20px', marginBottom: '26px' }}>
+        <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1.05fr 1fr', gap: '20px', marginBottom: '26px' }}>
           {/* Left Column: KPI Cards and Daily Table */}
           <div className="report-card" style={{ padding: '16px' }}>
             <h3 style={{ fontSize: '13px', fontWeight: 800, color: '#1e3a8a', marginBottom: '12px' }}>
@@ -293,7 +293,7 @@ export default function PartsDeptPerformancePage() {
             </h3>
 
             {/* Top KPI 2-column Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px', background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+            <div className="responsive-grid-2-inner" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px', background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', padding: '2px 0' }}>
                   <span style={{ color: '#475569' }}>Invoice MTD Gross Profit Total:</span>
@@ -534,7 +534,7 @@ export default function PartsDeptPerformancePage() {
 
       {/* Tab 2: Invoice Analysis */}
       {activeTab === 'invoiceAnalysis' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '26px' }}>
+        <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '26px' }}>
           {/* Sales by Counterman */}
           <div className="report-card" style={{ padding: '16px' }}>
             <h4 style={{ fontSize: '12px', fontWeight: 800, color: '#1e3a8a', marginBottom: '10px' }}>

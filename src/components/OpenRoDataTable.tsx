@@ -398,6 +398,7 @@ export default function OpenRoDataTable({ data, filterOptions, filters: controll
                 padding: '5px 10px',
                 fontSize: '12px',
                 width: '200px',
+                maxWidth: '100%',
                 outline: 'none',
               }}
             />

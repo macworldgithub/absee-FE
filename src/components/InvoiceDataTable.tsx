@@ -366,6 +366,7 @@ export default function InvoiceDataTable({ columns, rows }: InvoiceDataTableProp
               borderRadius: '3px',
               outline: 'none',
               width: '180px',
+              maxWidth: '100%',
             }}
           />
         </div>

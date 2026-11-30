@@ -116,6 +116,8 @@ button {
   text-transform: uppercase;
   position: relative;
   transition: background 0.2s;
+  background: transparent;
+  border: none;
 }
 
 .nav-link:hover, .nav-link.active {
@@ -141,8 +143,14 @@ button {
   border-top: none;
 }
 
-.nav-item-dropdown:hover .dropdown-menu {
+.dropdown-menu.open {
   display: flex;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-item-dropdown:hover .dropdown-menu {
+    display: flex;
+  }
 }
 
 .dropdown-item {
@@ -749,4 +757,224 @@ button {
 
 .settings-toast.error {
   background: #dc2626;
+}
+
+/* ==========================================
+   Responsive Grid & Mobile Helpers (iPhone / Android / Tablet)
+   ========================================== */
+.responsive-grid-2,
+.responsive-grid-2-inner,
+.responsive-grid-3,
+.responsive-grid-sidebar,
+.responsive-modal-grid-2,
+.responsive-modal-grid-3 {
+  min-width: 0;
+}
+
+.responsive-grid-2 > *,
+.responsive-grid-2-inner > *,
+.responsive-grid-3 > *,
+.responsive-grid-sidebar > * {
+  min-width: 0;
+}
+
+.responsive-search-box {
+  width: 320px;
+  max-width: 100%;
+}
+
+.hero-card-responsive {
+  padding: 32px;
+}
+
+@media (max-width: 960px) {
+  .responsive-grid-2,
+  .responsive-grid-3,
+  .responsive-grid-sidebar {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  html, body {
+    overflow-x: clip;
+  }
+
+  .site-header {
+    height: auto;
+    min-height: 54px;
+    padding: 8px 12px 4px 12px;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .header-left {
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    padding-right: 84px;
+  }
+
+  .dealer-select {
+    flex: 1 1 150px;
+    max-width: 100%;
+    min-width: 0;
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+
+  .header-nav {
+    width: calc(100% + 84px);
+    order: 3;
+    justify-content: flex-start;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    margin-top: 4px;
+    padding-top: 2px;
+    gap: 2px;
+    flex-wrap: nowrap;
+    overflow-x: visible;
+  }
+
+  .nav-link {
+    padding: 9px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .header-right {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    gap: 8px;
+  }
+
+  .dropdown-menu {
+    min-width: min(230px, 88vw);
+    max-width: 92vw;
+  }
+
+  .settings-dropdown-card {
+    right: 0;
+    max-width: calc(100vw - 24px);
+  }
+
+  .page-container,
+  .settings-page-container {
+    padding: 14px 10px 48px 10px;
+  }
+
+  .hero-card-responsive {
+    padding: 18px 14px !important;
+  }
+
+  .hero-card-responsive h1 {
+    font-size: 21px !important;
+  }
+
+  .report-card,
+  .settings-card {
+    padding: 12px;
+    margin-bottom: 16px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  .report-header {
+    margin-bottom: 16px;
+  }
+
+  .report-title {
+    font-size: 18px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .settings-page-title {
+    font-size: 18px;
+  }
+
+  .toolbar-container {
+    gap: 8px;
+    justify-content: stretch;
+  }
+
+  .toolbar-container > * {
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+
+  .table-wrapper {
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    margin-bottom: 16px;
+  }
+
+  .tabs-container {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .tab-btn {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .site-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 12px;
+  }
+
+  .footer-links {
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+
+  .settings-toast {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    text-align: center;
+  }
+
+  .settings-form-table,
+  .settings-form-table tbody,
+  .settings-form-table tr,
+  .settings-form-table td {
+    display: block;
+    width: 100% !important;
+  }
+
+  .settings-form-table tr {
+    margin-bottom: 10px;
+  }
+
+  .settings-form-table td:first-child {
+    margin-bottom: 4px;
+  }
+}
+
+@media (max-width: 480px) {
+  .responsive-grid-2-inner,
+  .responsive-modal-grid-2,
+  .responsive-modal-grid-3 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .settings-input,
+  .settings-select,
+  .filter-input,
+  .filter-select,
+  .dealer-select {
+    font-size: 16px !important;
+  }
+
+  .responsive-search-box {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
 }

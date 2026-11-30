@@ -136,7 +136,7 @@ export default function AuthPage() {
           borderRadius: '16px',
           border: '1px solid rgba(255, 255, 255, 0.1)',
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05)',
-          padding: '38px 32px',
+          padding: 'clamp(22px, 5vw, 38px) clamp(16px, 5vw, 32px)',
           zIndex: 1,
         }}
       >

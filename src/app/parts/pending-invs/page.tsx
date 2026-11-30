@@ -195,7 +195,7 @@ export default function PartsPendingInvoicesPage() {
               placeholder="Search invoice or customer..."
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-              style={{ padding: '5px 8px', fontSize: '11px', border: '1px solid #cbd5e1', borderRadius: '4px', width: '220px' }}
+              style={{ padding: '5px 8px', fontSize: '11px', border: '1px solid #cbd5e1', borderRadius: '4px', width: '220px', maxWidth: '100%' }}
             />
           </div>
         </div>
