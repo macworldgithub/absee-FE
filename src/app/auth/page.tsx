@@ -171,7 +171,7 @@ export default function AuthPage() {
               color: '#ffffff',
             }}
           >
-            NEXIMET
+            DEALER PORTAL
           </h1>
           <p
             style={{
@@ -369,7 +369,7 @@ export default function AuthPage() {
             {submitting ? (
               <span>Verifying Credentials...</span>
             ) : (
-              <span>Sign In to Neximet</span>
+              <span>Sign In to Portal</span>
             )}
           </button>
         </form>
@@ -385,7 +385,7 @@ export default function AuthPage() {
             color: '#64748b',
           }}
         >
-          <div>Booran Motors Group • Neximet Automotive Performance Reporting</div>
+          <div>Booran Motors Group • Automotive Performance Reporting</div>
         </div>
       </div>
     </div>

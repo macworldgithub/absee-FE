@@ -1,5 +1,5 @@
 /**
- * Universal Export Utilities for Neximet Performance Reporting
+ * Universal Export Utilities for Automotive Performance Reporting
  * Supports both CSV (with UTF-8 BOM) and native Excel-compatible XLS format.
  */
 
@@ -47,7 +47,7 @@ export function downloadXLS(
   filename: string,
   headers: string[],
   rows: (string | number | null | undefined)[][],
-  sheetTitle: string = 'Neximet Report'
+  sheetTitle: string = 'Performance Report'
 ): void {
   const tableHtml = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">

@@ -88,7 +88,7 @@ export default function WebStoreTab({
             rel="noopener noreferrer"
             style={{ color: '#2563eb', textDecoration: 'underline', fontWeight: 600 }}
           >
-            Contact ABsee / Neximet to have this feature activated today
+            Contact your system administrator to have this feature activated today
           </a>
         </p>
       )}

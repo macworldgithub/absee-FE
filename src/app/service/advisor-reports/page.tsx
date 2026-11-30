@@ -1616,7 +1616,7 @@ export default function AdvisorReportsPage() {
             </div>
           )}
 
-          {/* Authentic Neximet Invoice Data Section */}
+          {/* Invoice Data Section */}
           {data?.invoiceData && (
             <InvoiceDataTable
               columns={data.invoiceData.columns}

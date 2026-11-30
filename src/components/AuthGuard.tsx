@@ -33,7 +33,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
         }}
       >
         <div style={{ fontSize: '24px', fontWeight: 900, letterSpacing: '1px', marginBottom: '16px' }}>
-          NEXIMET
+          DEALER PORTAL
         </div>
         <div style={{ fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span className="spinner" style={{ width: '14px', height: '14px' }} />

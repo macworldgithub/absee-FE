@@ -58,7 +58,7 @@ export default function Navbar() {
               color: '#ffffff',
             }}
           >
-            NEXIMET
+            DEALER PORTAL
           </span>
         </Link>
 

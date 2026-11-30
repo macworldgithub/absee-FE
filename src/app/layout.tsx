@@ -8,7 +8,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import AuthGuard from '@/components/AuthGuard';
 
 export const metadata: Metadata = {
-  title: 'Neximet Automotive Performance Reporting',
+  title: 'Automotive Performance Reporting',
   description: 'Automotive Dealer Performance Reporting & Analytics',
 };
 
